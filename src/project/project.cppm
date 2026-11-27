@@ -14,7 +14,7 @@ export import notecraft.music;
 
 export namespace notecraft::project {
 
-inline constexpr int format_version = 1;
+inline constexpr int format_version = 2;
 inline constexpr std::size_t instrument_count = 3;
 
 using InstrumentSet = std::array<instruments::Instrument, instrument_count>;

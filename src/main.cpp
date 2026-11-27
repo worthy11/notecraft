@@ -2,44 +2,8 @@
 
 import notecraft.gui;
 
-namespace {
-
-notecraft::music::Sequence demo_song() {
-  using notecraft::music::Note;
-  using notecraft::music::ticks_per_beat;
-
-  notecraft::music::Sequence song;
-  song.tempo().set_bpm(110);
-
-  auto add = [&song](double beat, double beats, int pitch, int velocity) {
-    song.add(Note{
-        .start = static_cast<notecraft::music::Tick>(beat * ticks_per_beat),
-        .pitch = pitch,
-        .duration = static_cast<notecraft::music::Tick>(beats * ticks_per_beat),
-        .velocity = velocity,
-    });
-  };
-
-  constexpr int chords[][3] = {{48, 52, 55}, {45, 48, 52}, {41, 45, 48}, {43, 47, 50}};
-  for (int bar = 0; bar < 4; ++bar) {
-    for (const int pitch : chords[bar]) {
-      add(bar * 4.0, 4.0, pitch, 70);
-    }
-  }
-
-  constexpr int melody[] = {72, 74, 76, 79, 76, 74, 72, 69,
-                            69, 72, 74, 72, 71, 72, 74, 79};
-  for (int i = 0; i < 16; ++i) {
-    add(i * 1.0, 1.0, melody[i], 110);
-  }
-
-  return song;
-}
-
-}  // namespace
-
 int main(int argc, char** argv) {
-  notecraft::gui::MainWindow window(demo_song());
+  notecraft::gui::MainWindow window(notecraft::music::Sequence{});
   if (argc > 1) {
     window.open(argv[1]);
   }

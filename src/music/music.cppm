@@ -21,19 +21,24 @@ inline constexpr int min_pitch = 0;
 inline constexpr int max_pitch = 127;
 inline constexpr int min_velocity = 1;
 inline constexpr int max_velocity = 127;
+inline constexpr int track_count = 3;
+inline constexpr int min_track = 0;
+inline constexpr int max_track = track_count - 1;
 
 struct Note {
   Tick start = 0;
   int pitch = 60;
   Tick duration = ticks_per_beat;
   int velocity = 100;
+  int track = 0;  // 0=Piano, 1=Bass, 2=Synth
 
   constexpr Tick end() const { return start + duration; }
 
   constexpr bool is_valid() const {
     return start >= 0 && duration > 0 && pitch >= min_pitch &&
            pitch <= max_pitch && velocity >= min_velocity &&
-           velocity <= max_velocity;
+           velocity <= max_velocity && track >= min_track &&
+           track <= max_track;
   }
 
   auto operator<=>(const Note&) const = default;

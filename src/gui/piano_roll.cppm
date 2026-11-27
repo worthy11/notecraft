@@ -2,9 +2,14 @@ module;
 
 #include <SFML/Graphics.hpp>
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdio>
 #include <numbers>
 #include <optional>
+#include <set>
+#include <string>
+#include <utility>
 #include <vector>
 
 module notecraft.gui:piano_roll;
@@ -21,7 +26,21 @@ public:
 
   void set_bounds(sf::FloatRect bounds) { bounds_ = bounds; }
 
+  void set_font(const sf::Font* font) { font_ = font; }
+
   void set_playhead(std::optional<music::Tick> tick) { playhead_ = tick; }
+
+  void set_active_track(int track) {
+    active_track_ = std::clamp(track, music::min_track, music::max_track);
+  }
+
+  int active_track() const { return active_track_; }
+
+  std::optional<int> mouse_preview_pitch() const { return mouse_preview_pitch_; }
+
+  void set_pressed_pitches(std::set<int> pitches) {
+    pressed_pitches_ = std::move(pitches);
+  }
 
   PianoCursor cursor_at(sf::Vector2f pos) const {
     if (drag_ && drag_->mode == DragMode::Resize) {
@@ -60,9 +79,16 @@ public:
       if (!note) {
         return;
       }
+      mouse_preview_pitch_ = note->pitch;
       const auto mode = on_resize_edge(note_rect(*note), pos) ? DragMode::Resize
                                                               : DragMode::Move;
       drag_ = DragState{mode, *id, note->start, note->duration, note->pitch, pos};
+      return;
+    }
+
+    // Click on piano keyboard strip — audition only.
+    if (pos.x < bounds_.position.x + key_width) {
+      mouse_preview_pitch_ = pitch_at(pos.y);
       return;
     }
 
@@ -75,7 +101,9 @@ public:
         .pitch = pitch_at(pos.y),
         .duration = default_duration,
         .velocity = 100,
+        .track = active_track_,
     };
+    mouse_preview_pitch_ = note.pitch;
     if (const auto id = sequence_->add(note)) {
       drag_ = DragState{DragMode::Move, *id, note.start, note.duration,
                         note.pitch, pos};
@@ -89,6 +117,7 @@ public:
     }
     if (button == sf::Mouse::Button::Left) {
       drag_.reset();
+      mouse_preview_pitch_.reset();
     }
   }
 
@@ -99,6 +128,16 @@ public:
 
     if (erasing_) {
       erase_at(pos);
+      return;
+    }
+
+    // Glide preview while holding on the keyboard strip.
+    if (mouse_preview_pitch_ && !drag_ &&
+        pos.x >= bounds_.position.x &&
+        pos.x < bounds_.position.x + key_width &&
+        pos.y >= bounds_.position.y &&
+        pos.y <= bounds_.position.y + bounds_.size.y) {
+      mouse_preview_pitch_ = pitch_at(pos.y);
       return;
     }
 
@@ -130,6 +169,7 @@ public:
     }
 
     sequence_->update(drag_->id, updated);
+    mouse_preview_pitch_ = updated.pitch;
   }
 
   void handle_scroll(float delta, bool shift, bool ctrl) {
@@ -177,19 +217,55 @@ public:
         continue;
       }
 
+      const float key_y = bounds_.position.y + row * rh;
+      const bool pressed = is_key_pressed(pitch);
+      const bool black = is_black_key(pitch);
+
       sf::RectangleShape key{{key_width, rh}};
-      key.setPosition({bounds_.position.x, bounds_.position.y + row * rh});
-      key.setFillColor(is_black_key(pitch) ? sf::Color(40, 40, 48)
-                                           : sf::Color(220, 220, 230));
+      key.setPosition({bounds_.position.x, key_y});
+      if (pressed) {
+        key.setFillColor(black ? sf::Color(95, 95, 110)
+                               : sf::Color(150, 150, 160));
+      } else {
+        key.setFillColor(black ? sf::Color(40, 40, 48)
+                               : sf::Color(220, 220, 230));
+      }
       key.setOutlineThickness(1.f);
-      key.setOutlineColor(sf::Color(20, 20, 24));
+      key.setOutlineColor(pressed ? sf::Color(70, 120, 180)
+                                  : sf::Color(20, 20, 24));
       target.draw(key);
+
+      if (pressed) {
+        // Inset highlight so the key reads as pushed in.
+        sf::RectangleShape inset{{key_width - 4.f, std::max(2.f, rh - 4.f)}};
+        inset.setPosition({bounds_.position.x + 2.f, key_y + 2.f});
+        inset.setFillColor(black ? sf::Color(70, 70, 85)
+                                 : sf::Color(125, 125, 135));
+        target.draw(inset);
+      }
+
+      if (font_ != nullptr && rh >= 12.f && !black) {
+        const auto name = pitch_name(pitch);
+        sf::Text label(*font_, name, rh >= 18.f ? 12u : 10u);
+        label.setFillColor(pressed ? sf::Color(80, 80, 90)
+                                   : sf::Color(120, 120, 130));
+        const auto text_bounds = label.getLocalBounds();
+        label.setOrigin({text_bounds.position.x + text_bounds.size.x * 0.5f,
+                         text_bounds.position.y + text_bounds.size.y * 0.5f});
+        label.setPosition(
+            {bounds_.position.x + key_width - 14.f, key_y + rh * 0.5f});
+        label.setRotation(sf::degrees(-90.f));
+        target.draw(label);
+      }
 
       sf::RectangleShape lane{{std::max(0.f, bounds_.size.x - key_width), rh}};
       lane.setPosition(
           {bounds_.position.x + key_width, bounds_.position.y + row * rh});
-      lane.setFillColor(is_black_key(pitch) ? sf::Color(30, 30, 38)
-                                            : sf::Color(34, 34, 42));
+      if (pressed) {
+        lane.setFillColor(black ? sf::Color(45, 50, 65) : sf::Color(50, 55, 70));
+      } else {
+        lane.setFillColor(black ? sf::Color(30, 30, 38) : sf::Color(34, 34, 42));
+      }
       target.draw(lane);
     }
 
@@ -217,14 +293,30 @@ public:
     }
 
     if (sequence_) {
+      // Ghost notes from other tracks first, then active track on top.
       for (const auto& entry : sequence_->entries()) {
+        if (entry.note.track == active_track_) {
+          continue;
+        }
         const auto rect = note_rect(entry.note);
         if (rect.position.x + rect.size.x < grid.position.x ||
             rect.position.x > grid.position.x + grid.size.x) {
           continue;
         }
-        draw_rounded_rect(target, rect, note_radius(rect),
-                          sf::Color(80, 160, 220), sf::Color(140, 210, 255));
+        const auto [fill, outline] = track_colors(entry.note.track, true);
+        draw_rounded_rect(target, rect, note_radius(rect), fill, outline);
+      }
+      for (const auto& entry : sequence_->entries()) {
+        if (entry.note.track != active_track_) {
+          continue;
+        }
+        const auto rect = note_rect(entry.note);
+        if (rect.position.x + rect.size.x < grid.position.x ||
+            rect.position.x > grid.position.x + grid.size.x) {
+          continue;
+        }
+        const auto [fill, outline] = track_colors(entry.note.track, false);
+        draw_rounded_rect(target, rect, note_radius(rect), fill, outline);
       }
     }
 
@@ -256,11 +348,22 @@ public:
   }
 
 private:
-  static constexpr float key_width = 28.f;
+  static constexpr float key_width = 72.f;
   static constexpr float resize_handle = 8.f;
   static constexpr float corner_radius = 4.f;
   static constexpr music::Tick snap = music::ticks_per_beat / 4;
   static constexpr music::Tick default_duration = music::ticks_per_beat;
+
+  static std::string pitch_name(int pitch) {
+    static constexpr std::array names{"C",  "C#", "D",  "D#", "E",  "F",
+                                      "F#", "G",  "G#", "A",  "A#", "B"};
+    // FL-style: MIDI 60 = C5
+    const int octave = pitch / 12;
+    char buffer[8];
+    std::snprintf(buffer, sizeof(buffer), "%s%d",
+                  names[static_cast<std::size_t>(pitch % 12)], octave);
+    return buffer;
+  }
 
   enum class DragMode { Move, Resize };
 
@@ -404,11 +507,38 @@ private:
       return std::nullopt;
     }
     for (const auto& entry : sequence_->entries()) {
+      if (entry.note.track != active_track_) {
+        continue;
+      }
       if (note_rect(entry.note).contains(pos)) {
         return entry.id;
       }
     }
     return std::nullopt;
+  }
+
+  static std::pair<sf::Color, sf::Color> track_colors(int track, bool ghost) {
+    sf::Color fill;
+    sf::Color outline;
+    switch (std::clamp(track, music::min_track, music::max_track)) {
+      case 1:  // Bass — orange
+        fill = sf::Color(220, 140, 70);
+        outline = sf::Color(255, 190, 120);
+        break;
+      case 2:  // Synth — purple
+        fill = sf::Color(160, 100, 220);
+        outline = sf::Color(200, 150, 255);
+        break;
+      default:  // Piano — blue
+        fill = sf::Color(80, 160, 220);
+        outline = sf::Color(140, 210, 255);
+        break;
+    }
+    if (ghost) {
+      fill.a = 70;
+      outline.a = 90;
+    }
+    return {fill, outline};
   }
 
   bool is_black_key(int pitch) const {
@@ -424,14 +554,25 @@ private:
     }
   }
 
+  bool is_key_pressed(int pitch) const {
+    if (mouse_preview_pitch_ && *mouse_preview_pitch_ == pitch) {
+      return true;
+    }
+    return pressed_pitches_.contains(pitch);
+  }
+
   music::Sequence* sequence_ = nullptr;
+  const sf::Font* font_ = nullptr;
   sf::FloatRect bounds_{};
-  float px_per_beat_ = 48.f;
+  float px_per_beat_ = 56.f;
   int top_pitch_ = 84;
-  int visible_rows_ = 36;
+  int visible_rows_ = 24;
+  int active_track_ = 0;
   music::Tick view_start_ = 0;
   std::optional<DragState> drag_;
   std::optional<music::Tick> playhead_;
+  std::optional<int> mouse_preview_pitch_;
+  std::set<int> pressed_pitches_;
   bool erasing_ = false;
   std::vector<FadingNote> fading_;
 };

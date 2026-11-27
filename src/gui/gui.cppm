@@ -16,8 +16,8 @@ class MainWindow {
 public:
   explicit MainWindow(music::Sequence sequence,
                       std::string title = "NoteCraft",
-                      unsigned width = 1280,
-                      unsigned height = 720);
+                      unsigned width = 1600,
+                      unsigned height = 900);
   ~MainWindow();
 
   MainWindow(const MainWindow&) = delete;

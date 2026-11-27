@@ -29,6 +29,8 @@ enum class ControlAction {
   ToggleMixer,
   ToggleMenu,
   MenuClose,
+  ToggleHelp,
+  HelpClose,
   SaveProject,
   OpenProject,
   ExportMidi,
@@ -38,7 +40,7 @@ enum class ControlAction {
 class ControlPanel {
 public:
   static constexpr float toolbar_h = 56.f;
-  static constexpr float mixer_w = 300.f;
+  static constexpr float mixer_w = 240.f;
 
   void set_window_size(sf::Vector2f size) {
     window_size_ = size;
@@ -52,10 +54,11 @@ public:
                   const std::array<instruments::Instrument, 3>& instruments,
                   int instrument_index,
                   bool mixer_open,
-                  bool menu_open) {
+                  bool menu_open,
+                  bool help_open) {
     const bool layout_changed =
         mixer_open_ != mixer_open || menu_open_ != menu_open ||
-        instrument_index_ != instrument_index ||
+        help_open_ != help_open || instrument_index_ != instrument_index ||
         window_size_.x <= 0.f;
 
     state_ = state;
@@ -64,6 +67,7 @@ public:
     instrument_index_ = std::clamp(instrument_index, 0, 2);
     mixer_open_ = mixer_open;
     menu_open_ = menu_open;
+    help_open_ = help_open;
 
     if (layout_changed || buttons_.empty()) {
       rebuild();
@@ -147,11 +151,23 @@ public:
       if (button.in_menu && !menu_open_) {
         continue;
       }
+      if (button.in_help) {
+        continue;
+      }
       draw_button(target, button);
     }
 
     if (mixer_open_) {
       draw_mixer(target);
+    }
+
+    if (help_open_) {
+      draw_help(target);
+      for (const auto& button : buttons_) {
+        if (button.in_help) {
+          draw_button(target, button);
+        }
+      }
     }
   }
 
@@ -164,6 +180,7 @@ private:
     std::string label;
     bool active = false;
     bool in_menu = false;
+    bool in_help = false;
   };
 
   struct Slider {
@@ -197,10 +214,15 @@ private:
                   ControlAction action,
                   std::string label,
                   bool active = false,
-                  bool in_menu = false) {
-    buttons_.push_back(Button{
-        {{x, y}, {w, h}}, action, std::move(label), active, in_menu});
-    if (!in_menu) {
+                  bool in_menu = false,
+                  bool in_help = false) {
+    buttons_.push_back(Button{{{x, y}, {w, h}},
+                              action,
+                              std::move(label),
+                              active,
+                              in_menu,
+                              in_help});
+    if (!in_menu && !in_help) {
       x += w + 6.f;
     }
   }
@@ -210,58 +232,72 @@ private:
     float x = 10.f;
     const float y = 12.f;
     const float h = 32.f;
+    float menu_x = 10.f;
 
-    add_button(x, y, 56.f, h, ControlAction::Play, "Play",
+    add_button(x, y, 72.f, h, ControlAction::ToggleMenu, "Menu", menu_open_);
+    x += 10.f;
+
+    add_button(x, y, 64.f, h, ControlAction::Play, "Play",
                state_ == playback::State::Playing);
-    add_button(x, y, 64.f, h, ControlAction::Pause, "Pause",
+    add_button(x, y, 72.f, h, ControlAction::Pause, "Pause",
                state_ == playback::State::Paused);
-    add_button(x, y, 56.f, h, ControlAction::Stop, "Stop",
+    add_button(x, y, 64.f, h, ControlAction::Stop, "Stop",
                state_ == playback::State::Stopped);
     x += 8.f;
 
-    add_button(x, y, 28.f, h, ControlAction::BpmDown, "-");
+    add_button(x, y, 28.f, h, ControlAction::BpmDown, "");
     char bpm_label[32];
     std::snprintf(bpm_label, sizeof(bpm_label), "BPM %d",
                   static_cast<int>(std::lround(bpm_)));
-    add_button(x, y, 78.f, h, ControlAction::None, bpm_label);
-    add_button(x, y, 28.f, h, ControlAction::BpmUp, "+");
-    x += 8.f;
-
-    add_button(x, y, 64.f, h, ControlAction::ToggleMenu, "Menu", menu_open_);
+    add_button(x, y, 86.f, h, ControlAction::None, bpm_label);
+    add_button(x, y, 28.f, h, ControlAction::BpmUp, "");
     x += 8.f;
 
     constexpr std::array names{"Piano", "Bass", "Synth"};
     for (int i = 0; i < 3; ++i) {
-      add_button(x, y, 58.f, h,
+      add_button(x, y, 70.f, h,
                  static_cast<ControlAction>(
                      static_cast<int>(ControlAction::Instrument0) + i),
                  names[static_cast<std::size_t>(i)], instrument_index_ == i);
     }
     x += 8.f;
 
-    add_button(x, y, 70.f, h, ControlAction::ToggleMixer, "Mixer", mixer_open_);
+    add_button(x, y, 78.f, h, ControlAction::ToggleMixer, "Mixer", mixer_open_);
 
     if (menu_open_) {
-      float menu_x = 250.f;
       float menu_y = toolbar_h;
       const float item_h = 30.f;
-      add_button(menu_x, menu_y, 140.f, item_h, ControlAction::SaveProject,
+      const float item_w = 168.f;
+      add_button(menu_x, menu_y, item_w, item_h, ControlAction::SaveProject,
                  "Save Project", false, true);
       menu_y += item_h + 2.f;
-      add_button(menu_x, menu_y, 140.f, item_h, ControlAction::OpenProject,
+      add_button(menu_x, menu_y, item_w, item_h, ControlAction::OpenProject,
                  "Open Project", false, true);
       menu_y += item_h + 2.f;
-      add_button(menu_x, menu_y, 140.f, item_h, ControlAction::ExportMidi,
+      add_button(menu_x, menu_y, item_w, item_h, ControlAction::ExportMidi,
                  "Export MIDI", false, true);
       menu_y += item_h + 2.f;
-      add_button(menu_x, menu_y, 140.f, item_h, ControlAction::ImportMidi,
+      add_button(menu_x, menu_y, item_w, item_h, ControlAction::ImportMidi,
                  "Import MIDI", false, true);
       menu_y += item_h + 2.f;
-      add_button(menu_x, menu_y, 140.f, item_h, ControlAction::ToggleMixer,
+      add_button(menu_x, menu_y, item_w, item_h, ControlAction::ToggleMixer,
                  mixer_open_ ? "Hide Mixer" : "Show Mixer", false, true);
       menu_y += item_h + 2.f;
-      add_button(menu_x, menu_y, 140.f, item_h, ControlAction::MenuClose, "Close",
+      add_button(menu_x, menu_y, item_w, item_h, ControlAction::ToggleHelp, "Help",
                  false, true);
+      menu_y += item_h + 2.f;
+      add_button(menu_x, menu_y, item_w, item_h, ControlAction::MenuClose, "Close",
+                 false, true);
+    }
+
+    if (help_open_) {
+      const float panel_w = 520.f;
+      const float panel_h = 360.f;
+      const float panel_x = (window_size_.x - panel_w) * 0.5f;
+      const float panel_y = (window_size_.y - panel_h) * 0.5f;
+      float close_x = panel_x + panel_w - 96.f;
+      add_button(close_x, panel_y + 12.f, 80.f, 28.f, ControlAction::HelpClose,
+                 "Close", false, false, true);
     }
   }
 
@@ -368,6 +404,206 @@ private:
     instrument_dirty_ = true;
   }
 
+  void draw_icon(sf::RenderTarget& target,
+                 ControlAction action,
+                 sf::Vector2f center,
+                 sf::Color color) const {
+    constexpr float s = 5.f;
+    switch (action) {
+      case ControlAction::ToggleMenu: {
+        for (int i = -1; i <= 1; ++i) {
+          sf::RectangleShape line{{12.f, 2.f}};
+          line.setOrigin({6.f, 1.f});
+          line.setPosition({center.x, center.y + static_cast<float>(i) * 4.f});
+          line.setFillColor(color);
+          target.draw(line);
+        }
+        break;
+      }
+      case ControlAction::Play: {
+        sf::ConvexShape tri(3);
+        tri.setPoint(0, {center.x - 4.f, center.y - 6.f});
+        tri.setPoint(1, {center.x - 4.f, center.y + 6.f});
+        tri.setPoint(2, {center.x + 6.f, center.y});
+        tri.setFillColor(color);
+        target.draw(tri);
+        break;
+      }
+      case ControlAction::Pause: {
+        sf::RectangleShape a{{3.f, 12.f}};
+        a.setPosition({center.x - 5.f, center.y - 6.f});
+        a.setFillColor(color);
+        target.draw(a);
+        sf::RectangleShape b{{3.f, 12.f}};
+        b.setPosition({center.x + 2.f, center.y - 6.f});
+        b.setFillColor(color);
+        target.draw(b);
+        break;
+      }
+      case ControlAction::Stop: {
+        sf::RectangleShape sq{{10.f, 10.f}};
+        sq.setPosition({center.x - 5.f, center.y - 5.f});
+        sq.setFillColor(color);
+        target.draw(sq);
+        break;
+      }
+      case ControlAction::BpmDown: {
+        sf::ConvexShape chev(3);
+        chev.setPoint(0, {center.x + 3.f, center.y - 5.f});
+        chev.setPoint(1, {center.x - 4.f, center.y});
+        chev.setPoint(2, {center.x + 3.f, center.y + 5.f});
+        chev.setFillColor(color);
+        target.draw(chev);
+        break;
+      }
+      case ControlAction::BpmUp: {
+        sf::ConvexShape chev(3);
+        chev.setPoint(0, {center.x - 3.f, center.y - 5.f});
+        chev.setPoint(1, {center.x + 4.f, center.y});
+        chev.setPoint(2, {center.x - 3.f, center.y + 5.f});
+        chev.setFillColor(color);
+        target.draw(chev);
+        break;
+      }
+      case ControlAction::Instrument0: {
+        sf::RectangleShape body{{10.f, 8.f}};
+        body.setPosition({center.x - 5.f, center.y - 2.f});
+        body.setFillColor(color);
+        target.draw(body);
+        for (int i = 0; i < 3; ++i) {
+          sf::RectangleShape key{{2.f, 4.f}};
+          key.setPosition({center.x - 4.f + static_cast<float>(i) * 3.5f,
+                           center.y - 5.f});
+          key.setFillColor(color);
+          target.draw(key);
+        }
+        break;
+      }
+      case ControlAction::Instrument1: {
+        sf::CircleShape body(5.f);
+        body.setPosition({center.x - 5.f, center.y - 3.f});
+        body.setFillColor(color);
+        target.draw(body);
+        sf::RectangleShape neck{{3.f, 10.f}};
+        neck.setPosition({center.x - 1.5f, center.y - 8.f});
+        neck.setFillColor(color);
+        target.draw(neck);
+        break;
+      }
+      case ControlAction::Instrument2: {
+        sf::VertexArray wave(sf::PrimitiveType::LineStrip, 5);
+        for (int i = 0; i < 5; ++i) {
+          const float px = center.x - 8.f + static_cast<float>(i) * 4.f;
+          const float py = center.y + ((i % 2 == 0) ? -5.f : 5.f);
+          wave[static_cast<std::size_t>(i)].position = {px, py};
+          wave[static_cast<std::size_t>(i)].color = color;
+        }
+        target.draw(wave);
+        break;
+      }
+      case ControlAction::ToggleMixer: {
+        for (int i = 0; i < 3; ++i) {
+          const float px = center.x - 6.f + static_cast<float>(i) * 6.f;
+          sf::RectangleShape track{{2.f, 12.f}};
+          track.setPosition({px, center.y - 6.f});
+          track.setFillColor(color);
+          target.draw(track);
+          sf::RectangleShape knob{{6.f, 3.f}};
+          knob.setPosition({px - 2.f, center.y - 4.f + static_cast<float>(i) * 3.f});
+          knob.setFillColor(color);
+          target.draw(knob);
+        }
+        break;
+      }
+      case ControlAction::SaveProject: {
+        sf::RectangleShape disk{{11.f, 11.f}};
+        disk.setPosition({center.x - 5.5f, center.y - 5.5f});
+        disk.setFillColor(color);
+        target.draw(disk);
+        sf::RectangleShape label{{7.f, 4.f}};
+        label.setPosition({center.x - 3.5f, center.y - 5.f});
+        label.setFillColor(sf::Color(45, 45, 55));
+        target.draw(label);
+        break;
+      }
+      case ControlAction::OpenProject: {
+        sf::RectangleShape folder{{12.f, 9.f}};
+        folder.setPosition({center.x - 6.f, center.y - 3.f});
+        folder.setFillColor(color);
+        target.draw(folder);
+        sf::RectangleShape tab{{6.f, 3.f}};
+        tab.setPosition({center.x - 6.f, center.y - 5.f});
+        tab.setFillColor(color);
+        target.draw(tab);
+        break;
+      }
+      case ControlAction::ExportMidi: {
+        sf::RectangleShape shaft{{2.f, 8.f}};
+        shaft.setPosition({center.x - 1.f, center.y - 6.f});
+        shaft.setFillColor(color);
+        target.draw(shaft);
+        sf::ConvexShape tip(3);
+        tip.setPoint(0, {center.x - 5.f, center.y + 1.f});
+        tip.setPoint(1, {center.x + 5.f, center.y + 1.f});
+        tip.setPoint(2, {center.x, center.y + 7.f});
+        tip.setFillColor(color);
+        target.draw(tip);
+        break;
+      }
+      case ControlAction::ImportMidi: {
+        sf::RectangleShape shaft{{2.f, 8.f}};
+        shaft.setPosition({center.x - 1.f, center.y - 2.f});
+        shaft.setFillColor(color);
+        target.draw(shaft);
+        sf::ConvexShape tip(3);
+        tip.setPoint(0, {center.x - 5.f, center.y - 1.f});
+        tip.setPoint(1, {center.x + 5.f, center.y - 1.f});
+        tip.setPoint(2, {center.x, center.y - 7.f});
+        tip.setFillColor(color);
+        target.draw(tip);
+        break;
+      }
+      case ControlAction::ToggleHelp: {
+        if (font_ != nullptr) {
+          sf::Text mark(*font_, "?", 16);
+          mark.setFillColor(color);
+          mark.setStyle(sf::Text::Bold);
+          const auto b = mark.getLocalBounds();
+          mark.setOrigin({b.position.x + b.size.x * 0.5f,
+                          b.position.y + b.size.y * 0.5f});
+          mark.setPosition(center);
+          target.draw(mark);
+        }
+        break;
+      }
+      case ControlAction::MenuClose:
+      case ControlAction::HelpClose: {
+        sf::RectangleShape a{{12.f, 2.f}};
+        a.setOrigin({6.f, 1.f});
+        a.setPosition(center);
+        a.setRotation(sf::degrees(45.f));
+        a.setFillColor(color);
+        target.draw(a);
+        sf::RectangleShape b{{12.f, 2.f}};
+        b.setOrigin({6.f, 1.f});
+        b.setPosition(center);
+        b.setRotation(sf::degrees(-45.f));
+        b.setFillColor(color);
+        target.draw(b);
+        break;
+      }
+      case ControlAction::None:
+      default: {
+        sf::CircleShape dot(s * 0.35f);
+        dot.setOrigin({s * 0.35f, s * 0.35f});
+        dot.setPosition(center);
+        dot.setFillColor(color);
+        target.draw(dot);
+        break;
+      }
+    }
+  }
+
   void draw_button(sf::RenderTarget& target, const Button& button) const {
     sf::RectangleShape shape(button.rect.size);
     shape.setPosition(button.rect.position);
@@ -377,18 +613,29 @@ private:
     shape.setOutlineColor(sf::Color(90, 90, 110));
     target.draw(shape);
 
+    const bool has_icon = button.action != ControlAction::None;
+    const float icon_slot = has_icon ? 22.f : 0.f;
+    const sf::Color icon_color(230, 230, 235);
+    if (has_icon) {
+      draw_icon(target, button.action,
+                {button.rect.position.x + 12.f,
+                 button.rect.position.y + button.rect.size.y * 0.5f},
+                icon_color);
+    }
+
     if (font_ == nullptr || button.label.empty()) {
       return;
     }
     sf::Text text(*font_, button.label, 13);
     text.setFillColor(sf::Color(230, 230, 235));
     const auto bounds = text.getLocalBounds();
-    text.setPosition({button.rect.position.x +
-                          (button.rect.size.x - bounds.size.x) * 0.5f -
-                          bounds.position.x,
-                      button.rect.position.y +
-                          (button.rect.size.y - bounds.size.y) * 0.5f -
-                          bounds.position.y});
+    const float text_left = button.rect.position.x + icon_slot + 4.f;
+    const float available = button.rect.size.x - icon_slot - 8.f;
+    text.setPosition(
+        {text_left + std::max(0.f, (available - bounds.size.x) * 0.5f) -
+             bounds.position.x,
+         button.rect.position.y + (button.rect.size.y - bounds.size.y) * 0.5f -
+             bounds.position.y});
     target.draw(text);
   }
 
@@ -462,6 +709,54 @@ private:
     }
   }
 
+  void draw_help(sf::RenderTarget& target) const {
+    sf::RectangleShape dim(window_size_);
+    dim.setFillColor(sf::Color(0, 0, 0, 150));
+    target.draw(dim);
+
+    const float panel_w = 520.f;
+    const float panel_h = 360.f;
+    const float panel_x = (window_size_.x - panel_w) * 0.5f;
+    const float panel_y = (window_size_.y - panel_h) * 0.5f;
+    sf::RectangleShape panel{{panel_w, panel_h}};
+    panel.setPosition({panel_x, panel_y});
+    panel.setFillColor(sf::Color(24, 24, 32));
+    panel.setOutlineThickness(1.f);
+    panel.setOutlineColor(sf::Color(90, 90, 120));
+    target.draw(panel);
+
+    if (font_ == nullptr) {
+      return;
+    }
+
+    sf::Text title(*font_, "NoteCraft - Help", 20);
+    title.setFillColor(sf::Color(245, 245, 250));
+    title.setPosition({panel_x + 20.f, panel_y + 16.f});
+    target.draw(title);
+
+    static constexpr std::array lines{
+        "Play / Pause / Stop - odtwarzanie utworu",
+        "BPM +/- - zmiana tempa",
+        "Piano / Bass / Synth - aktywna sciezka (wlasna melodia)",
+        "Mixer - ADSR / Volume aktywnej sciezki",
+        "LPM - dodaj / przesun nute; prawa krawedz - resize",
+        "PPM (trzymaj) - usuwaj nuty aktywnej sciezki",
+        "Klik klawisza / nuty - podglad dzwieku sciezki",
+        "QWERTY (FL): Z=C5, Q=C6; -/= zmienia oktave",
+        "Scroll - pion; Shift+scroll - czas; Ctrl+scroll - zoom",
+        "Menu - Save/Open projektu, Export/Import MIDI, Help",
+    };
+
+    float y = panel_y + 56.f;
+    for (const char* line : lines) {
+      sf::Text text(*font_, line, 14);
+      text.setFillColor(sf::Color(210, 210, 220));
+      text.setPosition({panel_x + 20.f, y});
+      target.draw(text);
+      y += 26.f;
+    }
+  }
+
   void draw_envelope_preview(sf::RenderTarget& target,
                              sf::FloatRect panel) const {
     const auto& adsr =
@@ -508,6 +803,7 @@ private:
   int instrument_index_ = 0;
   bool mixer_open_ = true;
   bool menu_open_ = false;
+  bool help_open_ = false;
   bool instrument_dirty_ = false;
   std::vector<Button> buttons_;
   std::vector<Slider> sliders_;

@@ -22,8 +22,12 @@ TEST_CASE("Note validity and end", "[music][note]") {
   CHECK_FALSE((Note{.pitch = 128}).is_valid());
   CHECK_FALSE((Note{.velocity = 0}).is_valid());
   CHECK_FALSE((Note{.velocity = 128}).is_valid());
+  CHECK_FALSE((Note{.track = -1}).is_valid());
+  CHECK_FALSE((Note{.track = 3}).is_valid());
   CHECK((Note{.pitch = 0, .velocity = 1}).is_valid());
   CHECK((Note{.pitch = 127, .velocity = 127}).is_valid());
+  CHECK((Note{.track = 0}).is_valid());
+  CHECK((Note{.track = 2}).is_valid());
 }
 
 TEST_CASE("Notes are ordered by start, then pitch", "[music][note]") {

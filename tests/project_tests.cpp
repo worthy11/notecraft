@@ -15,8 +15,10 @@ namespace {
 project::Project sample_project() {
   project::Project result;
   result.sequence.tempo().set_bpm(95);
-  result.sequence.add({.start = 0, .pitch = 60, .duration = 480, .velocity = 100});
-  result.sequence.add({.start = 480, .pitch = 67, .duration = 960, .velocity = 64});
+  result.sequence.add(
+      {.start = 0, .pitch = 60, .duration = 480, .velocity = 100, .track = 0});
+  result.sequence.add(
+      {.start = 480, .pitch = 67, .duration = 960, .velocity = 64, .track = 2});
   result.instruments[1].adsr.attack = 0.42;
   result.instruments[1].gain = 0.5f;
   result.instruments[2].waveform = audio::Waveform::Saw;
@@ -90,7 +92,7 @@ TEST_CASE("Project loading rejects invalid data", "[project]") {
 
   CHECK(project::from_json(replaced(text, "\"format\":\"notecraft\"", "\"format\":\"other\"")).error() ==
         project::Error::InvalidData);
-  CHECK(project::from_json(replaced(text, "\"version\":1", "\"version\":2")).error() ==
+  CHECK(project::from_json(replaced(text, "\"version\":2", "\"version\":99")).error() ==
         project::Error::UnsupportedVersion);
   CHECK(project::from_json(replaced(text, "\"pitch\":60", "\"pitch\":200")).error() ==
         project::Error::InvalidData);

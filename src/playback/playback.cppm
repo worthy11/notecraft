@@ -1,5 +1,6 @@
 module;
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -17,10 +18,15 @@ export namespace notecraft::playback {
 
 enum class State { Stopped, Playing, Paused };
 
+inline constexpr std::size_t instrument_count = music::track_count;
+
+using InstrumentSet = std::array<instruments::Instrument, instrument_count>;
+
 struct NoteOn {
   music::NoteId id = 0;
   int pitch = 60;
   int velocity = 100;
+  int track = 0;
 };
 
 struct NoteOff {
@@ -41,8 +47,14 @@ public:
   void set_sequence(music::Sequence sequence);
   const music::Sequence& sequence() const;
 
+  void set_instruments(const InstrumentSet& instruments);
+  const InstrumentSet& instruments() const;
+
   void set_instrument(const instruments::Instrument& instrument);
   const instruments::Instrument& instrument() const;
+
+  void set_active_track(int track);
+  int active_track() const;
 
   void set_bpm(double bpm);
   double bpm() const;
@@ -54,6 +66,9 @@ public:
   void pause();
   void stop();
   void seek(music::Tick tick);
+
+  void preview_note_on(int pitch, float velocity = 0.85f);
+  void preview_note_off(int pitch);
 
   State state() const;
   music::Tick position() const;
@@ -69,12 +84,15 @@ private:
   void jump_to(double tick);
   void start_held_notes();
   double ticks_per_sample() const;
-  audio::VoiceSettings voice_settings() const;
+  audio::VoiceSettings voice_settings_for(int track) const;
+  static std::uint64_t preview_key(int pitch);
 
   music::Sequence sequence_;
   std::vector<Event> events_;
   std::size_t next_event_ = 0;
-  instruments::Instrument instrument_ = instruments::piano();
+  InstrumentSet instruments_{instruments::piano(), instruments::bass(),
+                              instruments::synth()};
+  int active_track_ = 0;
   audio::Synth synth_;
   unsigned sample_rate_ = audio::default_sample_rate;
   double position_ = 0.0;
@@ -93,7 +111,10 @@ public:
   Player& operator=(Player&&) = delete;
 
   void set_sequence(const music::Sequence& sequence);
+  void set_instruments(const InstrumentSet& instruments);
   void set_instrument(const instruments::Instrument& instrument);
+  void set_active_track(int track);
+  int active_track() const;
   void set_bpm(double bpm);
   double bpm() const;
   void set_looping(bool looping);
@@ -104,6 +125,9 @@ public:
   void stop();
   void seek(music::Tick tick);
 
+  void preview_note_on(int pitch, float velocity = 0.85f);
+  void preview_note_off(int pitch);
+
   State state() const;
   music::Tick position() const;
   music::Seconds position_time() const;
@@ -112,6 +136,7 @@ public:
 private:
   struct Impl;
   std::unique_ptr<Impl> impl_;
+  void ensure_output();
 };
 
 }  // namespace notecraft::playback

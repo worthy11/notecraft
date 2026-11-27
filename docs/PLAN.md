@@ -107,7 +107,7 @@ Podział: 2 osoby, 12 kroków, po 6 zadań na osobę. Każdy krok ma jednego wł
 
 **Rezultat:** kompletny panel sterowania.
 
-### 🟡 Etap V – zapis, testy i dopracowanie
+### 🟢 Etap V – zapis, testy i dopracowanie
 
 #### 9. Obsługa plików MIDI
 
@@ -142,7 +142,7 @@ Podział: 2 osoby, 12 kroków, po 6 zadań na osobę. Każdy krok ma jednego wł
 
 #### 12. Integracja, dokumentacja i prezentacja
 
-**?**
+**Max Słota** ✅
 
 - Integracja wszystkich modułów.
 - README.md z instrukcją kompilacji i obsługi.

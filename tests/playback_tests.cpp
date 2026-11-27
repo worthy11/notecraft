@@ -189,7 +189,19 @@ TEST_CASE("Empty sequence stops immediately", "[playback]") {
 
 TEST_CASE("Instrument can be changed", "[playback]") {
   auto sequencer = make_sequencer();
+  sequencer.set_active_track(1);
   sequencer.set_instrument(instruments::bass());
   CHECK(sequencer.instrument().waveform == audio::Waveform::Saw);
+  CHECK(sequencer.active_track() == 1);
   CHECK(sequencer.sample_rate() == rate);
+}
+
+TEST_CASE("Tracks use their own instruments", "[playback]") {
+  auto sequencer = make_sequencer();
+  playback::InstrumentSet set{instruments::piano(), instruments::bass(),
+                              instruments::synth()};
+  sequencer.set_instruments(set);
+  sequencer.set_active_track(2);
+  CHECK(sequencer.instrument().waveform == audio::Waveform::Square);
+  CHECK(sequencer.instruments()[1].waveform == audio::Waveform::Saw);
 }

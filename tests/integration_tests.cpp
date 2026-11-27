@@ -64,7 +64,8 @@ TEST_CASE("Project -> MIDI -> playback pipeline", "[integration]") {
   CHECK(imported->length() == original.sequence.length());
 
   playback::Sequencer sequencer(rate);
-  sequencer.set_instrument(reopened->instruments[static_cast<std::size_t>(reopened->instrument_index)]);
+  sequencer.set_instruments(reopened->instruments);
+  sequencer.set_active_track(reopened->instrument_index);
   sequencer.set_sequence(*imported);
   sequencer.play();
 

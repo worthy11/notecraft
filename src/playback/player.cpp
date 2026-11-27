@@ -63,9 +63,24 @@ void Player::set_sequence(const music::Sequence& sequence) {
   impl_->sequencer.set_sequence(sequence);
 }
 
+void Player::set_instruments(const InstrumentSet& instruments) {
+  const std::scoped_lock lock(impl_->mutex);
+  impl_->sequencer.set_instruments(instruments);
+}
+
 void Player::set_instrument(const instruments::Instrument& instrument) {
   const std::scoped_lock lock(impl_->mutex);
   impl_->sequencer.set_instrument(instrument);
+}
+
+void Player::set_active_track(int track) {
+  const std::scoped_lock lock(impl_->mutex);
+  impl_->sequencer.set_active_track(track);
+}
+
+int Player::active_track() const {
+  const std::scoped_lock lock(impl_->mutex);
+  return impl_->sequencer.active_track();
 }
 
 void Player::set_bpm(double bpm) {
@@ -88,14 +103,18 @@ bool Player::looping() const {
   return impl_->sequencer.looping();
 }
 
+void Player::ensure_output() {
+  if (impl_->stream.getStatus() != sf::SoundSource::Status::Playing) {
+    impl_->stream.play();
+  }
+}
+
 void Player::play() {
   {
     const std::scoped_lock lock(impl_->mutex);
     impl_->sequencer.play();
   }
-  if (impl_->stream.getStatus() != sf::SoundSource::Status::Playing) {
-    impl_->stream.play();
-  }
+  ensure_output();
 }
 
 void Player::pause() {
@@ -103,7 +122,8 @@ void Player::pause() {
     const std::scoped_lock lock(impl_->mutex);
     impl_->sequencer.pause();
   }
-  impl_->stream.pause();
+  // Keep stream alive so keyboard / key-click preview still works.
+  ensure_output();
 }
 
 void Player::stop() {
@@ -111,7 +131,20 @@ void Player::stop() {
     const std::scoped_lock lock(impl_->mutex);
     impl_->sequencer.stop();
   }
-  impl_->stream.stop();
+  ensure_output();
+}
+
+void Player::preview_note_on(int pitch, float velocity) {
+  {
+    const std::scoped_lock lock(impl_->mutex);
+    impl_->sequencer.preview_note_on(pitch, velocity);
+  }
+  ensure_output();
+}
+
+void Player::preview_note_off(int pitch) {
+  const std::scoped_lock lock(impl_->mutex);
+  impl_->sequencer.preview_note_off(pitch);
 }
 
 void Player::seek(music::Tick tick) {

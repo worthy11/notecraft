@@ -75,15 +75,21 @@ json::object note_to_json(const music::Note& note) {
       {"pitch", note.pitch},
       {"duration", note.duration},
       {"velocity", note.velocity},
+      {"track", note.track},
   };
 }
 
 music::Note note_from_json(const json::object& object) {
+  int track = 0;
+  if (const auto* track_value = object.if_contains("track")) {
+    track = track_value->to_number<int>();
+  }
   return {
       .start = object.at("start").to_number<music::Tick>(),
       .pitch = object.at("pitch").to_number<int>(),
       .duration = object.at("duration").to_number<music::Tick>(),
       .velocity = object.at("velocity").to_number<int>(),
+      .track = track,
   };
 }
 
@@ -143,7 +149,8 @@ std::expected<Project, Error> from_json(std::string_view text) {
     if (root.at("format").as_string() != "notecraft") {
       return std::unexpected(Error::InvalidData);
     }
-    if (root.at("version").to_number<int>() != format_version) {
+    const int version = root.at("version").to_number<int>();
+    if (version < 1 || version > format_version) {
       return std::unexpected(Error::UnsupportedVersion);
     }
 
