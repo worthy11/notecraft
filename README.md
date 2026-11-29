@@ -4,8 +4,6 @@ Aplikacja desktopowa do tworzenia melodii (uproszczony fragment DAW). Użytkowni
 
 ![Okno NoteCraft — toolbar, piano roll i mikser](docs/figures/overview.png)
 
-_Główne okno: toolbar, piano roll z klawiaturą oraz panel miksera._
-
 ## Funkcjonalności
 
 ### Piano roll
@@ -14,23 +12,17 @@ Edytor melodii na siatce czas × wysokość dźwięku. Po lewej klawiatura z pod
 
 ![Klawiatura piano rolla z podpisami nut](docs/figures/piano_roll.png)
 
-_Klawiatura piano rolla z nazwami nut (C5, D5, …)._
-
 ### Ścieżki i instrumenty
 
 Trzy niezależne ścieżki z presetami: **Piano**, **Bass**, **Synth**. Każda ma własną melodię i brzmienie (kształt fali, ADSR, głośność). Mikser pozwala regulować Attack / Decay / Sustain / Release oraz Volume aktywnej ścieżki.
 
 ![Mikser Piano — ADSR i Volume](docs/figures/mixer.png)
 
-_Mikser aktywnej ścieżki: podgląd obwiedni oraz suwaki A / D / S / R / Vol._
-
 ### Odtwarzanie
 
 Polifoniczny syntezator z Play / Pause / Stop, zmianą BPM i playheadem na piano rollu. Podgląd dźwięku z klawiatury komputerowej (układ FL-style) oraz kliknięcia w klawisze na piano rollu.
 
 ![Przyciski Play, Pause i Stop](docs/figures/playback.png)
-
-_Kontrola odtwarzania: Play / Pause / Stop._
 
 ### MIDI i projekty
 
@@ -40,8 +32,6 @@ _Kontrola odtwarzania: Play / Pause / Stop._
 Menu Save/Open/Export/Import otwiera natywne okno plików Windowsa. Można też uruchomić z argumentem: `NoteCraft.exe sciezka.json` lub `.mid`.
 
 ![Menu — Save/Open projektu, Export/Import MIDI](docs/figures/files.png)
-
-_Menu: zapis/odczyt projektu, eksport/import MIDI oraz Help._
 
 ### Pomoc w aplikacji
 
