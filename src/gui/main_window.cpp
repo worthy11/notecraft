@@ -516,7 +516,12 @@ void MainWindow::run() {
       } else if (const auto* key =
                      event->getIf<sf::Event::KeyPressed>()) {
         if (!impl_->help_open) {
-          impl_->handle_typing_key(key->code, true);
+          const bool ctrl =
+              sf::Keyboard::isKeyPressed(sf::Keyboard::Key::LControl) ||
+              sf::Keyboard::isKeyPressed(sf::Keyboard::Key::RControl);
+          if (!impl_->piano_roll.handle_edit_key(key->code, ctrl)) {
+            impl_->handle_typing_key(key->code, true);
+          }
         }
       } else if (const auto* key =
                      event->getIf<sf::Event::KeyReleased>()) {

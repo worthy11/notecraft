@@ -415,7 +415,7 @@ private:
 
     if (help_open_) {
       const float panel_w = 520.f;
-      const float panel_h = 360.f;
+      const float panel_h = 420.f;
       const float panel_x = (window_size_.x - panel_w) * 0.5f;
       const float panel_y = (window_size_.y - panel_h) * 0.5f;
       float close_x = panel_x + panel_w - 96.f;
@@ -889,7 +889,7 @@ private:
     target.draw(dim);
 
     const float panel_w = 520.f;
-    const float panel_h = 360.f;
+    const float panel_h = 420.f;
     const float panel_x = (window_size_.x - panel_w) * 0.5f;
     const float panel_y = (window_size_.y - panel_h) * 0.5f;
     sf::RectangleShape panel{{panel_w, panel_h}};
@@ -918,6 +918,9 @@ private:
         "Klik klawisza / nuty - podglad dzwieku sciezki",
         "QWERTY (FL): Z=C5, Q=C6; -/= zmienia oktave",
         "Scroll - pion; Shift+scroll - czas; Ctrl+scroll - zoom",
+        "Przeciagnij na pustym polu - zaznaczanie nut",
+        "Ctrl+C/X/V - kopiuj / wytnij / wklej; Delete - usun",
+        "Ctrl+A - zaznacz wszystkie nuty aktywnej sciezki",
         "Menu - Save/Open projektu, Export/Import MIDI, Help",
     };
 

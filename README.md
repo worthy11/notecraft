@@ -46,6 +46,10 @@ Menu Save/Open/Export/Import otwiera natywne okno plików Windowsa. Można też 
 | Piano / Bass / Synth   | Aktywna ścieżka                                   |
 | Mixer                  | ADSR + Volume aktywnej ścieżki                    |
 | LPM                    | Dodaj / przesuń nutę; prawa krawędź = resize      |
+| LPM + przeciągnięcie   | Zaznaczanie nut (ramka)                           |
+| Ctrl+LPM na nucie      | Dopisz / odejmij z zaznaczenia                    |
+| Ctrl+C / X / V         | Kopiuj / wytnij / wklej                           |
+| Ctrl+A / Delete        | Zaznacz wszystkie / usuń zaznaczenie              |
 | PPM (trzymaj)          | Usuwaj nuty pod kursorem                          |
 | Scroll                 | Pion; **Shift+scroll** czas; **Ctrl+scroll** zoom |
 | `-` / `=` (lub numpad) | Oktawa klawiatury komputerowej w dół / w górę     |

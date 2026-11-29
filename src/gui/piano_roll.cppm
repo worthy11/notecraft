@@ -32,6 +32,7 @@ public:
 
   void set_active_track(int track) {
     active_track_ = std::clamp(track, music::min_track, music::max_track);
+    selected_.clear();
   }
 
   int active_track() const { return active_track_; }
@@ -92,15 +93,40 @@ public:
       return;
     }
 
+    const bool ctrl = sf::Keyboard::isKeyPressed(sf::Keyboard::Key::LControl) ||
+                      sf::Keyboard::isKeyPressed(sf::Keyboard::Key::RControl);
+
     if (const auto id = hit_test(pos)) {
       const auto note = sequence_->find(*id);
       if (!note) {
         return;
       }
       mouse_preview_pitch_ = note->pitch;
-      const auto mode = on_resize_edge(note_rect(*note), pos) ? DragMode::Resize
-                                                              : DragMode::Move;
-      drag_ = DragState{mode, *id, note->start, note->duration, note->pitch, pos};
+      paste_tick_ = note->start;
+      paste_pitch_ = note->pitch;
+
+      if (ctrl) {
+        if (!selected_.insert(*id).second) {
+          selected_.erase(*id);
+        }
+      } else if (!selected_.contains(*id)) {
+        selected_ = {*id};
+      }
+
+      if (on_resize_edge(note_rect(*note), pos) && selected_.size() == 1) {
+        drag_ = DragState{DragMode::Resize, *id, note->start, note->duration,
+                          note->pitch, pos, {}};
+        return;
+      }
+
+      std::vector<GrabbedNote> grabbed;
+      for (const auto sel : selected_) {
+        if (const auto n = sequence_->find(sel)) {
+          grabbed.push_back({sel, n->start, n->duration, n->pitch});
+        }
+      }
+      drag_ = DragState{DragMode::Move, *id, note->start, note->duration,
+                        note->pitch, pos, std::move(grabbed)};
       return;
     }
 
@@ -114,16 +140,13 @@ public:
       return;
     }
 
-    const music::Note note{.start = tick_at(pos.x),
-                           .pitch = pitch_at(pos.y),
-                           .duration = default_duration,
-                           .velocity = 100,
-                           .track = active_track_};
-    mouse_preview_pitch_ = note.pitch;
-    if (const auto id = sequence_->add(note)) {
-      drag_ = DragState{DragMode::Move, *id, note.start, note.duration,
-                        note.pitch, pos};
+    paste_tick_ = tick_at(pos.x);
+    paste_pitch_ = pitch_at(pos.y);
+    if (!ctrl) {
+      selected_.clear();
     }
+    drag_ = DragState{DragMode::Select, 0, 0, 0, 0, pos, {}};
+    select_box_ = sf::FloatRect{pos, {0.f, 0.f}};
   }
 
   void handle_mouse_release(sf::Mouse::Button button) {
@@ -131,11 +154,32 @@ public:
       erasing_ = false;
       return;
     }
-    if (button == sf::Mouse::Button::Left) {
-      drag_.reset();
-      scroll_drag_ = ScrollDrag::None;
-      mouse_preview_pitch_.reset();
+    if (button != sf::Mouse::Button::Left) {
+      return;
     }
+
+    if (drag_ && drag_->mode == DragMode::Select && sequence_) {
+      const float dx = select_box_ ? select_box_->size.x : 0.f;
+      const float dy = select_box_ ? select_box_->size.y : 0.f;
+      if (std::abs(dx) < select_threshold && std::abs(dy) < select_threshold) {
+        const music::Note note{.start = tick_at(drag_->grab_pos.x),
+                               .pitch = pitch_at(drag_->grab_pos.y),
+                               .duration = default_duration,
+                               .velocity = 100,
+                               .track = active_track_};
+        mouse_preview_pitch_ = note.pitch;
+        if (const auto id = sequence_->add(note)) {
+          selected_ = {*id};
+        }
+      } else {
+        apply_marquee_selection(*select_box_);
+      }
+    }
+
+    drag_.reset();
+    select_box_.reset();
+    scroll_drag_ = ScrollDrag::None;
+    mouse_preview_pitch_.reset();
   }
 
   void handle_mouse_move(sf::Vector2f pos) {
@@ -168,31 +212,83 @@ public:
       return;
     }
 
-    const auto current = sequence_->find(drag_->id);
-    if (!current) {
-      drag_.reset();
+    if (drag_->mode == DragMode::Select) {
+      select_box_ = normalize_rect(drag_->grab_pos, pos);
+      apply_marquee_selection(*select_box_);
       return;
     }
 
-    music::Note updated = *current;
     const float dx = pos.x - drag_->grab_pos.x;
     const auto tick_delta = static_cast<music::Tick>(
         std::llround(dx / px_per_beat_ * music::ticks_per_beat));
 
     if (drag_->mode == DragMode::Resize) {
+      const auto current = sequence_->find(drag_->id);
+      if (!current) {
+        drag_.reset();
+        return;
+      }
+      music::Note updated = *current;
       updated.duration =
           std::max(snap, snap_tick(drag_->grab_duration + tick_delta));
-    } else {
-      const float dy = pos.y - drag_->grab_pos.y;
-      const int pitch_delta = -static_cast<int>(std::lround(dy / row_height()));
-      updated.start =
-          snap_tick(std::max<music::Tick>(0, drag_->grab_start + tick_delta));
-      updated.pitch = std::clamp(drag_->grab_pitch + pitch_delta,
-                                 music::min_pitch, music::max_pitch);
+      sequence_->update(drag_->id, updated);
+      mouse_preview_pitch_ = updated.pitch;
+      return;
     }
 
-    sequence_->update(drag_->id, updated);
-    mouse_preview_pitch_ = updated.pitch;
+    const float dy = pos.y - drag_->grab_pos.y;
+    const int pitch_delta = -static_cast<int>(std::lround(dy / row_height()));
+    for (const auto& grabbed : drag_->grabbed) {
+      const auto current = sequence_->find(grabbed.id);
+      if (!current) {
+        continue;
+      }
+      music::Note updated = *current;
+      updated.start =
+          snap_tick(std::max<music::Tick>(0, grabbed.start + tick_delta));
+      updated.pitch = std::clamp(grabbed.pitch + pitch_delta, music::min_pitch,
+                                 music::max_pitch);
+      sequence_->update(grabbed.id, updated);
+    }
+    if (const auto primary = sequence_->find(drag_->id)) {
+      mouse_preview_pitch_ = primary->pitch;
+      paste_tick_ = primary->start;
+      paste_pitch_ = primary->pitch;
+    }
+  }
+
+  bool handle_edit_key(sf::Keyboard::Key key, bool ctrl) {
+    if (!sequence_) {
+      return false;
+    }
+    if (ctrl && key == sf::Keyboard::Key::A) {
+      selected_.clear();
+      for (const auto& entry : sequence_->entries()) {
+        if (entry.note.track == active_track_) {
+          selected_.insert(entry.id);
+        }
+      }
+      return true;
+    }
+    if (ctrl && key == sf::Keyboard::Key::C) {
+      copy_selection();
+      return true;
+    }
+    if (ctrl && key == sf::Keyboard::Key::V) {
+      paste_clipboard();
+      return true;
+    }
+    if (ctrl && key == sf::Keyboard::Key::X) {
+      copy_selection();
+      delete_selection();
+      return true;
+    }
+    if (key == sf::Keyboard::Key::Delete ||
+        key == sf::Keyboard::Key::Backspace) {
+      delete_selection();
+      return true;
+    }
+    return false;
   }
 
   void handle_scroll(float delta, bool shift, bool ctrl) {
@@ -338,9 +434,24 @@ public:
             rect.position.x > grid.position.x + grid.size.x) {
           continue;
         }
-        const auto [fill, outline] = track_colors(entry.note.track, false);
+        auto [fill, outline] = track_colors(entry.note.track, false);
+        if (selected_.contains(entry.id)) {
+          fill = sf::Color(std::min(255, fill.r + 40),
+                           std::min(255, fill.g + 40),
+                           std::min(255, fill.b + 40));
+          outline = sf::Color(255, 255, 255);
+        }
         draw_rounded_rect(target, rect, note_radius(rect), fill, outline);
       }
+    }
+
+    if (select_box_ && drag_ && drag_->mode == DragMode::Select) {
+      sf::RectangleShape box(select_box_->size);
+      box.setPosition(select_box_->position);
+      box.setFillColor(sf::Color(120, 170, 255, 40));
+      box.setOutlineThickness(1.f);
+      box.setOutlineColor(sf::Color(160, 200, 255));
+      target.draw(box);
     }
 
     for (const auto& fading : fading_) {
@@ -377,10 +488,18 @@ private:
   static constexpr float resize_handle = 8.f;
   static constexpr float corner_radius = 4.f;
   static constexpr float scrollbar_size = 12.f;
+  static constexpr float select_threshold = 5.f;
   static constexpr music::Tick snap = music::ticks_per_beat / 4;
   static constexpr music::Tick default_duration = music::ticks_per_beat;
 
   enum class ScrollDrag { None, Vertical, Horizontal };
+
+  struct GrabbedNote {
+    music::NoteId id = 0;
+    music::Tick start = 0;
+    music::Tick duration = default_duration;
+    int pitch = 60;
+  };
 
   static std::string pitch_name(int pitch) {
     static constexpr std::array names{"C",  "C#", "D",  "D#", "E",  "F",
@@ -392,7 +511,7 @@ private:
     return buffer;
   }
 
-  enum class DragMode { Move, Resize };
+  enum class DragMode { Move, Resize, Select };
 
   struct DragState {
     DragMode mode = DragMode::Move;
@@ -401,6 +520,7 @@ private:
     music::Tick grab_duration = default_duration;
     int grab_pitch = 60;
     sf::Vector2f grab_pos;
+    std::vector<GrabbedNote> grabbed;
   };
 
   struct FadingNote {
@@ -472,9 +592,91 @@ private:
     if (const auto id = hit_test(pos)) {
       if (const auto note = sequence_->find(*id)) {
         fading_.push_back(FadingNote{note_rect(*note)});
+        selected_.erase(*id);
         sequence_->remove(*id);
       }
     }
+  }
+
+  static sf::FloatRect normalize_rect(sf::Vector2f a, sf::Vector2f b) {
+    const float left = std::min(a.x, b.x);
+    const float top = std::min(a.y, b.y);
+    return {{left, top}, {std::abs(b.x - a.x), std::abs(b.y - a.y)}};
+  }
+
+  static bool rects_intersect(sf::FloatRect a, sf::FloatRect b) {
+    return a.position.x < b.position.x + b.size.x &&
+           a.position.x + a.size.x > b.position.x &&
+           a.position.y < b.position.y + b.size.y &&
+           a.position.y + a.size.y > b.position.y;
+  }
+
+  void apply_marquee_selection(sf::FloatRect box) {
+    selected_.clear();
+    if (!sequence_ || box.size.x < 1.f || box.size.y < 1.f) {
+      return;
+    }
+    for (const auto& entry : sequence_->entries()) {
+      if (entry.note.track != active_track_) {
+        continue;
+      }
+      if (rects_intersect(box, note_rect(entry.note))) {
+        selected_.insert(entry.id);
+      }
+    }
+  }
+
+  void copy_selection() {
+    clipboard_.clear();
+    if (!sequence_) {
+      return;
+    }
+    for (const auto id : selected_) {
+      if (const auto note = sequence_->find(id)) {
+        clipboard_.push_back(*note);
+      }
+    }
+  }
+
+  void paste_clipboard() {
+    if (!sequence_ || clipboard_.empty()) {
+      return;
+    }
+    music::Tick min_start = clipboard_.front().start;
+    int min_pitch = clipboard_.front().pitch;
+    for (const auto& note : clipboard_) {
+      min_start = std::min(min_start, note.start);
+      min_pitch = std::min(min_pitch, note.pitch);
+    }
+
+    selected_.clear();
+    for (const auto& note : clipboard_) {
+      music::Note copy = note;
+      copy.start = snap_tick(std::max<music::Tick>(
+          0, paste_tick_ + (note.start - min_start)));
+      copy.pitch = std::clamp(paste_pitch_ + (note.pitch - min_pitch),
+                              music::min_pitch, music::max_pitch);
+      copy.track = active_track_;
+      if (const auto id = sequence_->add(copy)) {
+        selected_.insert(*id);
+      }
+    }
+    if (!clipboard_.empty()) {
+      paste_tick_ += music::ticks_per_beat;
+    }
+  }
+
+  void delete_selection() {
+    if (!sequence_ || selected_.empty()) {
+      return;
+    }
+    for (const auto id : selected_) {
+      if (const auto note = sequence_->find(id)) {
+        fading_.push_back(FadingNote{note_rect(*note)});
+        sequence_->remove(id);
+      }
+    }
+    selected_.clear();
   }
 
   bool on_resize_edge(sf::FloatRect rect, sf::Vector2f pos) const {
@@ -720,6 +922,11 @@ private:
   std::optional<music::Tick> playhead_;
   std::optional<int> mouse_preview_pitch_;
   std::set<int> pressed_pitches_;
+  std::set<music::NoteId> selected_;
+  std::vector<music::Note> clipboard_;
+  std::optional<sf::FloatRect> select_box_;
+  music::Tick paste_tick_ = 0;
+  int paste_pitch_ = 60;
   bool erasing_ = false;
   std::vector<FadingNote> fading_;
 };
