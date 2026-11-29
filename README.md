@@ -31,6 +31,8 @@ Polifoniczny syntezator z Play / Pause / Stop, zmianą BPM i playheadem na piano
 
 Menu Save/Open/Export/Import otwiera natywne okno plików Windowsa. Można też uruchomić z argumentem: `NoteCraft.exe sciezka.json` lub `.mid`.
 
+W katalogu [`assets/`](assets/) jest przykładowa melodia — `megalovania.json` — którą można wczytać jako projekt (Menu → Open Project albo `NoteCraft.exe assets\megalovania.json`).
+
 ![Menu — Save/Open projektu, Export/Import MIDI](docs/figures/files.png)
 
 ### Pomoc w aplikacji
