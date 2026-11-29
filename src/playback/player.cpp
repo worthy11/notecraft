@@ -122,7 +122,6 @@ void Player::pause() {
     const std::scoped_lock lock(impl_->mutex);
     impl_->sequencer.pause();
   }
-  // Keep stream alive so keyboard / key-click preview still works.
   ensure_output();
 }
 

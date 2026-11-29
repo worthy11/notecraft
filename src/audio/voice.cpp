@@ -10,9 +10,7 @@ namespace notecraft::audio {
 
 static_assert(SampleSource<Voice>);
 
-void Voice::start(std::uint64_t key,
-                  double frequency,
-                  float velocity,
+void Voice::start(std::uint64_t key, double frequency, float velocity,
                   const VoiceSettings& settings) {
   key_ = key;
   amplitude_ = std::clamp(settings.gain, 0.f, 1.f) *

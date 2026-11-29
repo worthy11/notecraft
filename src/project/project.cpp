@@ -48,15 +48,13 @@ audio::Waveform waveform_from(std::string_view name) {
 }
 
 json::object instrument_to_json(const instruments::Instrument& instrument) {
-  return {
-      {"name", instrument.name},
-      {"waveform", waveform_name(instrument.waveform)},
-      {"attack", instrument.adsr.attack},
-      {"decay", instrument.adsr.decay},
-      {"sustain", instrument.adsr.sustain},
-      {"release", instrument.adsr.release},
-      {"gain", instrument.gain},
-  };
+  return {{"name", instrument.name},
+          {"waveform", waveform_name(instrument.waveform)},
+          {"attack", instrument.adsr.attack},
+          {"decay", instrument.adsr.decay},
+          {"sustain", instrument.adsr.sustain},
+          {"release", instrument.adsr.release},
+          {"gain", instrument.gain}};
 }
 
 void instrument_from_json(const json::object& object,
@@ -70,13 +68,11 @@ void instrument_from_json(const json::object& object,
 }
 
 json::object note_to_json(const music::Note& note) {
-  return {
-      {"start", note.start},
-      {"pitch", note.pitch},
-      {"duration", note.duration},
-      {"velocity", note.velocity},
-      {"track", note.track},
-  };
+  return {{"start", note.start},
+          {"pitch", note.pitch},
+          {"duration", note.duration},
+          {"velocity", note.velocity},
+          {"track", note.track}};
 }
 
 music::Note note_from_json(const json::object& object) {
@@ -84,13 +80,11 @@ music::Note note_from_json(const json::object& object) {
   if (const auto* track_value = object.if_contains("track")) {
     track = track_value->to_number<int>();
   }
-  return {
-      .start = object.at("start").to_number<music::Tick>(),
-      .pitch = object.at("pitch").to_number<int>(),
-      .duration = object.at("duration").to_number<music::Tick>(),
-      .velocity = object.at("velocity").to_number<int>(),
-      .track = track,
-  };
+  return {.start = object.at("start").to_number<music::Tick>(),
+          .pitch = object.at("pitch").to_number<int>(),
+          .duration = object.at("duration").to_number<music::Tick>(),
+          .velocity = object.at("velocity").to_number<int>(),
+          .track = track};
 }
 
 }  // namespace
@@ -126,14 +120,12 @@ std::string to_json(const Project& project) {
     note_list.push_back(note_to_json(entry.note));
   }
 
-  const json::object root{
-      {"format", "notecraft"},
-      {"version", format_version},
-      {"bpm", project.sequence.tempo().bpm()},
-      {"instrument", project.instrument_index},
-      {"instruments", std::move(instrument_list)},
-      {"notes", std::move(note_list)},
-  };
+  const json::object root{{"format", "notecraft"},
+                          {"version", format_version},
+                          {"bpm", project.sequence.tempo().bpm()},
+                          {"instrument", project.instrument_index},
+                          {"instruments", std::move(instrument_list)},
+                          {"notes", std::move(note_list)}};
   return json::serialize(root);
 }
 

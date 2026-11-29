@@ -60,17 +60,35 @@ public:
   }
 
   void handle_mouse_press(sf::Vector2f pos, sf::Mouse::Button button) {
-    if (!sequence_ || !bounds_.contains(pos)) {
+    if (!bounds_.contains(pos)) {
       return;
     }
 
     if (button == sf::Mouse::Button::Right) {
+      if (!sequence_) {
+        return;
+      }
       erasing_ = true;
       erase_at(pos);
       return;
     }
 
     if (button != sf::Mouse::Button::Left) {
+      return;
+    }
+
+    if (v_scroll_track().contains(pos)) {
+      scroll_drag_ = ScrollDrag::Vertical;
+      set_v_scroll_from_y(pos.y);
+      return;
+    }
+    if (h_scroll_track().contains(pos)) {
+      scroll_drag_ = ScrollDrag::Horizontal;
+      set_h_scroll_from_x(pos.x);
+      return;
+    }
+
+    if (!sequence_) {
       return;
     }
 
@@ -86,8 +104,8 @@ public:
       return;
     }
 
-    // Click on piano keyboard strip — audition only.
-    if (pos.x < bounds_.position.x + key_width) {
+    const auto content = content_bounds();
+    if (pos.x < content.position.x + key_width && content.contains(pos)) {
       mouse_preview_pitch_ = pitch_at(pos.y);
       return;
     }
@@ -96,13 +114,11 @@ public:
       return;
     }
 
-    const music::Note note{
-        .start = tick_at(pos.x),
-        .pitch = pitch_at(pos.y),
-        .duration = default_duration,
-        .velocity = 100,
-        .track = active_track_,
-    };
+    const music::Note note{.start = tick_at(pos.x),
+                           .pitch = pitch_at(pos.y),
+                           .duration = default_duration,
+                           .velocity = 100,
+                           .track = active_track_};
     mouse_preview_pitch_ = note.pitch;
     if (const auto id = sequence_->add(note)) {
       drag_ = DragState{DragMode::Move, *id, note.start, note.duration,
@@ -117,11 +133,21 @@ public:
     }
     if (button == sf::Mouse::Button::Left) {
       drag_.reset();
+      scroll_drag_ = ScrollDrag::None;
       mouse_preview_pitch_.reset();
     }
   }
 
   void handle_mouse_move(sf::Vector2f pos) {
+    if (scroll_drag_ == ScrollDrag::Vertical) {
+      set_v_scroll_from_y(pos.y);
+      return;
+    }
+    if (scroll_drag_ == ScrollDrag::Horizontal) {
+      set_h_scroll_from_x(pos.x);
+      return;
+    }
+
     if (!sequence_) {
       return;
     }
@@ -131,12 +157,9 @@ public:
       return;
     }
 
-    // Glide preview while holding on the keyboard strip.
-    if (mouse_preview_pitch_ && !drag_ &&
-        pos.x >= bounds_.position.x &&
-        pos.x < bounds_.position.x + key_width &&
-        pos.y >= bounds_.position.y &&
-        pos.y <= bounds_.position.y + bounds_.size.y) {
+    const auto content = content_bounds();
+    if (mouse_preview_pitch_ && !drag_ && content.contains(pos) &&
+        pos.x < content.position.x + key_width) {
       mouse_preview_pitch_ = pitch_at(pos.y);
       return;
     }
@@ -184,13 +207,13 @@ public:
     if (shift) {
       const auto beat_shift =
           static_cast<music::Tick>(steps) * (music::ticks_per_beat / 2);
-      view_start_ = std::max<music::Tick>(0, view_start_ - beat_shift);
+      view_start_ = std::clamp(view_start_ - beat_shift,
+                               music::Tick{0}, max_view_start());
       return;
     }
 
-    const int min_top = music::min_pitch + visible_rows_ - 1;
-    const int max_top = music::max_pitch;
-    top_pitch_ = std::clamp(top_pitch_ + steps, min_top, max_top);
+    top_pitch_ =
+        std::clamp(top_pitch_ + steps, min_top_pitch(), max_top_pitch());
   }
 
   void update(float dt) {
@@ -210,6 +233,7 @@ public:
     background.setFillColor(sf::Color(28, 28, 34));
     target.draw(background);
 
+    const auto content = content_bounds();
     const float rh = row_height();
     for (int row = 0; row < visible_rows_; ++row) {
       const int pitch = top_pitch_ - row;
@@ -217,12 +241,12 @@ public:
         continue;
       }
 
-      const float key_y = bounds_.position.y + row * rh;
+      const float key_y = content.position.y + row * rh;
       const bool pressed = is_key_pressed(pitch);
       const bool black = is_black_key(pitch);
 
       sf::RectangleShape key{{key_width, rh}};
-      key.setPosition({bounds_.position.x, key_y});
+      key.setPosition({content.position.x, key_y});
       if (pressed) {
         key.setFillColor(black ? sf::Color(95, 95, 110)
                                : sf::Color(150, 150, 160));
@@ -236,9 +260,8 @@ public:
       target.draw(key);
 
       if (pressed) {
-        // Inset highlight so the key reads as pushed in.
         sf::RectangleShape inset{{key_width - 4.f, std::max(2.f, rh - 4.f)}};
-        inset.setPosition({bounds_.position.x + 2.f, key_y + 2.f});
+        inset.setPosition({content.position.x + 2.f, key_y + 2.f});
         inset.setFillColor(black ? sf::Color(70, 70, 85)
                                  : sf::Color(125, 125, 135));
         target.draw(inset);
@@ -253,14 +276,15 @@ public:
         label.setOrigin({text_bounds.position.x + text_bounds.size.x * 0.5f,
                          text_bounds.position.y + text_bounds.size.y * 0.5f});
         label.setPosition(
-            {bounds_.position.x + key_width - 14.f, key_y + rh * 0.5f});
+            {content.position.x + key_width - 14.f, key_y + rh * 0.5f});
         label.setRotation(sf::degrees(-90.f));
         target.draw(label);
       }
 
-      sf::RectangleShape lane{{std::max(0.f, bounds_.size.x - key_width), rh}};
+      sf::RectangleShape lane{
+          {std::max(0.f, content.size.x - key_width), rh}};
       lane.setPosition(
-          {bounds_.position.x + key_width, bounds_.position.y + row * rh});
+          {content.position.x + key_width, content.position.y + row * rh});
       if (pressed) {
         lane.setFillColor(black ? sf::Color(45, 50, 65) : sf::Color(50, 55, 70));
       } else {
@@ -293,7 +317,6 @@ public:
     }
 
     if (sequence_) {
-      // Ghost notes from other tracks first, then active track on top.
       for (const auto& entry : sequence_->entries()) {
         if (entry.note.track == active_track_) {
           continue;
@@ -345,19 +368,23 @@ public:
         target.draw(line);
       }
     }
+
+    draw_scrollbars(target);
   }
 
 private:
   static constexpr float key_width = 72.f;
   static constexpr float resize_handle = 8.f;
   static constexpr float corner_radius = 4.f;
+  static constexpr float scrollbar_size = 12.f;
   static constexpr music::Tick snap = music::ticks_per_beat / 4;
   static constexpr music::Tick default_duration = music::ticks_per_beat;
+
+  enum class ScrollDrag { None, Vertical, Horizontal };
 
   static std::string pitch_name(int pitch) {
     static constexpr std::array names{"C",  "C#", "D",  "D#", "E",  "F",
                                       "F#", "G",  "G#", "A",  "A#", "B"};
-    // FL-style: MIDI 60 = C5
     const int octave = pitch / 12;
     char buffer[8];
     std::snprintf(buffer, sizeof(buffer), "%s%d",
@@ -427,7 +454,6 @@ private:
       }
     };
 
-    // Clockwise from top-right, equal arcs on every corner.
     set_corner(0, right, top, -pi * 0.5f);
     set_corner(points_per_corner, right, bottom, 0.f);
     set_corner(points_per_corner * 2, left, bottom, pi * 0.5f);
@@ -457,13 +483,133 @@ private:
            pos.y >= rect.position.y && pos.y <= rect.position.y + rect.size.y;
   }
 
+  sf::FloatRect content_bounds() const {
+    return {{bounds_.position.x, bounds_.position.y},
+            {std::max(0.f, bounds_.size.x - scrollbar_size),
+             std::max(0.f, bounds_.size.y - scrollbar_size)}};
+  }
+
   sf::FloatRect grid_bounds() const {
-    return {{bounds_.position.x + key_width, bounds_.position.y},
-            {std::max(0.f, bounds_.size.x - key_width), bounds_.size.y}};
+    const auto content = content_bounds();
+    return {{content.position.x + key_width, content.position.y},
+            {std::max(0.f, content.size.x - key_width), content.size.y}};
   }
 
   float row_height() const {
-    return bounds_.size.y / static_cast<float>(std::max(1, visible_rows_));
+    return content_bounds().size.y /
+           static_cast<float>(std::max(1, visible_rows_));
+  }
+
+  int min_top_pitch() const {
+    return music::min_pitch + visible_rows_ - 1;
+  }
+
+  int max_top_pitch() const { return music::max_pitch; }
+
+  music::Tick visible_ticks() const {
+    const auto grid = grid_bounds();
+    return static_cast<music::Tick>(std::llround(
+        (grid.size.x / std::max(1.f, px_per_beat_)) * music::ticks_per_beat));
+  }
+
+  music::Tick max_view_start() const {
+    const auto visible = visible_ticks();
+    const auto song = sequence_ ? sequence_->length() : 0;
+    const auto span =
+        std::max({song + music::ticks_per_beat * 4, visible * 2,
+                  music::ticks_per_beat * 16});
+    return std::max<music::Tick>(0, span - visible);
+  }
+
+  sf::FloatRect v_scroll_track() const {
+    const auto content = content_bounds();
+    return {{bounds_.position.x + bounds_.size.x - scrollbar_size,
+             content.position.y},
+            {scrollbar_size, content.size.y}};
+  }
+
+  sf::FloatRect h_scroll_track() const {
+    const auto content = content_bounds();
+    return {{content.position.x + key_width,
+             bounds_.position.y + bounds_.size.y - scrollbar_size},
+            {std::max(0.f, content.size.x - key_width), scrollbar_size}};
+  }
+
+  sf::FloatRect v_scroll_thumb() const {
+    const auto track = v_scroll_track();
+    const int range = std::max(1, max_top_pitch() - min_top_pitch());
+    const float thumb_h =
+        std::clamp(track.size.y * static_cast<float>(visible_rows_) /
+                       static_cast<float>(music::max_pitch - music::min_pitch + 1),
+                   24.f, track.size.y);
+    const float travel = std::max(0.f, track.size.y - thumb_h);
+    const float t = static_cast<float>(max_top_pitch() - top_pitch_) /
+                    static_cast<float>(range);
+    return {{track.position.x, track.position.y + t * travel},
+            {track.size.x, thumb_h}};
+  }
+
+  sf::FloatRect h_scroll_thumb() const {
+    const auto track = h_scroll_track();
+    const auto max_start = std::max<music::Tick>(1, max_view_start());
+    const auto visible = std::max<music::Tick>(1, visible_ticks());
+    const float thumb_w = std::clamp(
+        track.size.x * static_cast<float>(visible) /
+            static_cast<float>(max_start + visible),
+        24.f, track.size.x);
+    const float travel = std::max(0.f, track.size.x - thumb_w);
+    const float t = static_cast<float>(view_start_) / static_cast<float>(max_start);
+    return {{track.position.x + t * travel, track.position.y},
+            {thumb_w, track.size.y}};
+  }
+
+  void set_v_scroll_from_y(float y) {
+    const auto track = v_scroll_track();
+    const auto thumb = v_scroll_thumb();
+    const float travel = std::max(0.f, track.size.y - thumb.size.y);
+    if (travel <= 0.f) {
+      return;
+    }
+    const float t =
+        std::clamp((y - track.position.y - thumb.size.y * 0.5f) / travel, 0.f, 1.f);
+    const int range = max_top_pitch() - min_top_pitch();
+    top_pitch_ = max_top_pitch() - static_cast<int>(std::lround(t * range));
+    top_pitch_ = std::clamp(top_pitch_, min_top_pitch(), max_top_pitch());
+  }
+
+  void set_h_scroll_from_x(float x) {
+    const auto track = h_scroll_track();
+    const auto thumb = h_scroll_thumb();
+    const float travel = std::max(0.f, track.size.x - thumb.size.x);
+    if (travel <= 0.f) {
+      view_start_ = 0;
+      return;
+    }
+    const float t =
+        std::clamp((x - track.position.x - thumb.size.x * 0.5f) / travel, 0.f, 1.f);
+    view_start_ = static_cast<music::Tick>(std::llround(t * max_view_start()));
+    view_start_ = snap_tick(std::max<music::Tick>(0, view_start_));
+  }
+
+  void draw_scrollbars(sf::RenderTarget& target) const {
+    auto draw_bar = [&](sf::FloatRect track, sf::FloatRect thumb) {
+      sf::RectangleShape bar(track.size);
+      bar.setPosition(track.position);
+      bar.setFillColor(sf::Color(24, 24, 30));
+      target.draw(bar);
+      sf::RectangleShape knob(thumb.size);
+      knob.setPosition(thumb.position);
+      knob.setFillColor(sf::Color(90, 90, 110));
+      target.draw(knob);
+    };
+    draw_bar(v_scroll_track(), v_scroll_thumb());
+    draw_bar(h_scroll_track(), h_scroll_thumb());
+
+    sf::RectangleShape corner{{scrollbar_size, scrollbar_size}};
+    corner.setPosition({bounds_.position.x + bounds_.size.x - scrollbar_size,
+                        bounds_.position.y + bounds_.size.y - scrollbar_size});
+    corner.setFillColor(sf::Color(22, 22, 28));
+    target.draw(corner);
   }
 
   music::Tick snap_tick(music::Tick tick) const {
@@ -474,7 +620,7 @@ private:
   }
 
   int pitch_at(float y) const {
-    const float local = y - bounds_.position.y;
+    const float local = y - content_bounds().position.y;
     const int row = static_cast<int>(std::floor(local / row_height()));
     return std::clamp(top_pitch_ - row, music::min_pitch, music::max_pitch);
   }
@@ -497,7 +643,7 @@ private:
             static_cast<float>(music::ticks_per_beat);
     const float w = static_cast<float>(note.duration) * px_per_beat_ /
                     static_cast<float>(music::ticks_per_beat);
-    const float y = bounds_.position.y +
+    const float y = content_bounds().position.y +
                     static_cast<float>(top_pitch_ - note.pitch) * row_height();
     return {{x, y}, {std::max(4.f, w), std::max(4.f, row_height() - 1.f)}};
   }
@@ -521,15 +667,15 @@ private:
     sf::Color fill;
     sf::Color outline;
     switch (std::clamp(track, music::min_track, music::max_track)) {
-      case 1:  // Bass — orange
+      case 1:
         fill = sf::Color(220, 140, 70);
         outline = sf::Color(255, 190, 120);
         break;
-      case 2:  // Synth — purple
+      case 2:
         fill = sf::Color(160, 100, 220);
         outline = sf::Color(200, 150, 255);
         break;
-      default:  // Piano — blue
+      default:
         fill = sf::Color(80, 160, 220);
         outline = sf::Color(140, 210, 255);
         break;
@@ -570,6 +716,7 @@ private:
   int active_track_ = 0;
   music::Tick view_start_ = 0;
   std::optional<DragState> drag_;
+  ScrollDrag scroll_drag_ = ScrollDrag::None;
   std::optional<music::Tick> playhead_;
   std::optional<int> mouse_preview_pitch_;
   std::set<int> pressed_pitches_;

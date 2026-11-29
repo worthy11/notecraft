@@ -23,9 +23,7 @@ Synth::Slot& Synth::pick_slot() {
   });
 }
 
-void Synth::note_on(std::uint64_t key,
-                    double frequency,
-                    float velocity,
+void Synth::note_on(std::uint64_t key, double frequency, float velocity,
                     const VoiceSettings& settings) {
   note_off(key);
   Slot& slot = pick_slot();

@@ -83,9 +83,7 @@ struct VoiceSettings {
 
 class Voice {
 public:
-  void start(std::uint64_t key,
-             double frequency,
-             float velocity,
+  void start(std::uint64_t key, double frequency, float velocity,
              const VoiceSettings& settings);
   void release();
   void kill();
@@ -110,9 +108,7 @@ public:
 
   explicit Synth(std::size_t max_voices = default_max_voices);
 
-  void note_on(std::uint64_t key,
-               double frequency,
-               float velocity,
+  void note_on(std::uint64_t key, double frequency, float velocity,
                const VoiceSettings& settings);
   void note_off(std::uint64_t key);
   void release_all();
@@ -140,12 +136,10 @@ private:
   float master_gain_ = 1.f;
 };
 
-std::vector<std::int16_t> render_tone(double frequency,
-                                      double hold_seconds,
+std::vector<std::int16_t> render_tone(double frequency, double hold_seconds,
                                       unsigned sample_rate = default_sample_rate,
                                       Waveform waveform = Waveform::Sine,
-                                      const Adsr& adsr = {},
-                                      float amplitude = 0.3f);
+                                      const Adsr& adsr = {}, float amplitude = 0.3f);
 
 class AudioEngine {
 public:
@@ -162,15 +156,11 @@ public:
 
   bool play_samples(const std::vector<std::int16_t>& samples);
 
-  bool play_tone(double frequency,
-                 double hold_seconds,
-                 Waveform waveform = Waveform::Sine,
-                 const Adsr& adsr = {},
+  bool play_tone(double frequency, double hold_seconds,
+                 Waveform waveform = Waveform::Sine, const Adsr& adsr = {},
                  float amplitude = 0.3f);
-  bool play_tone(int pitch,
-                 double hold_seconds,
-                 Waveform waveform = Waveform::Sine,
-                 const Adsr& adsr = {},
+  bool play_tone(int pitch, double hold_seconds,
+                 Waveform waveform = Waveform::Sine, const Adsr& adsr = {},
                  float amplitude = 0.3f);
 
   void stop();

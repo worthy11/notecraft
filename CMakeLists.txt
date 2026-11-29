@@ -120,12 +120,19 @@ target_sources(NoteCraft
   PRIVATE
     src/main.cpp
     src/gui/main_window.cpp
+    src/gui/file_dialog.cpp
   PRIVATE
     FILE_SET CXX_MODULES FILES
       src/gui/gui.cppm
       src/gui/piano_roll.cppm
       src/gui/control_panel.cppm
 )
+
+target_include_directories(NoteCraft PRIVATE src/gui)
+
+if(WIN32)
+  target_sources(NoteCraft PRIVATE assets/notecraft.rc)
+endif()
 
 target_link_libraries(NoteCraft
   PRIVATE
@@ -139,6 +146,18 @@ target_link_libraries(NoteCraft
     SFML::Window
     SFML::System
     SFML::Audio
+)
+
+if(WIN32)
+  target_link_libraries(NoteCraft PRIVATE comdlg32)
+endif()
+
+add_custom_command(TARGET NoteCraft POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E make_directory
+          "$<TARGET_FILE_DIR:NoteCraft>/assets"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different
+          "${CMAKE_SOURCE_DIR}/assets/icon.png"
+          "$<TARGET_FILE_DIR:NoteCraft>/assets/icon.png"
 )
 
 find_package(Catch2 3 CONFIG REQUIRED)

@@ -40,10 +40,14 @@ enum class ControlAction {
 class ControlPanel {
 public:
   static constexpr float toolbar_h = 56.f;
-  static constexpr float mixer_w = 240.f;
+  static constexpr float splitter_w = 6.f;
+  static constexpr float min_mixer_w = 180.f;
+  static constexpr float min_piano_w = 360.f;
+  static constexpr float scrollbar_h = 12.f;
 
   void set_window_size(sf::Vector2f size) {
     window_size_ = size;
+    clamp_mixer_width();
     rebuild();
   }
 
@@ -84,19 +88,41 @@ public:
     return {{0.f, 0.f}, {window_size_.x, toolbar_h}};
   }
 
+  sf::FloatRect splitter_bounds() const {
+    if (!mixer_open_) {
+      return {};
+    }
+    return {{window_size_.x - mixer_w_ - splitter_w, toolbar_h},
+            {splitter_w, std::max(0.f, window_size_.y - toolbar_h)}};
+  }
+
   sf::FloatRect mixer_bounds() const {
     if (!mixer_open_) {
       return {};
     }
-    return {{window_size_.x - mixer_w, toolbar_h},
-            {mixer_w, std::max(0.f, window_size_.y - toolbar_h)}};
+    return {{window_size_.x - mixer_w_, toolbar_h},
+            {mixer_w_, std::max(0.f, window_size_.y - toolbar_h)}};
   }
 
   sf::FloatRect piano_bounds() const {
-    const float right = mixer_open_ ? mixer_w : 0.f;
+    const float right = mixer_open_ ? mixer_w_ + splitter_w : 0.f;
     return {{0.f, toolbar_h},
             {std::max(0.f, window_size_.x - right),
              std::max(0.f, window_size_.y - toolbar_h)}};
+  }
+
+  bool over_splitter(sf::Vector2f pos) const {
+    return splitter_bounds().contains(pos) || dragging_splitter_;
+  }
+
+  bool hits_side_panel(sf::Vector2f pos) const {
+    return splitter_bounds().contains(pos) || mixer_bounds().contains(pos);
+  }
+
+  bool take_layout_changed() {
+    const bool changed = layout_changed_;
+    layout_changed_ = false;
+    return changed;
   }
 
   ControlAction handle_mouse_press(sf::Vector2f pos) {
@@ -106,7 +132,18 @@ public:
       }
     }
 
+    if (mixer_open_ && splitter_bounds().contains(pos)) {
+      dragging_splitter_ = true;
+      set_mixer_width_from_x(pos.x);
+      return ControlAction::None;
+    }
+
     if (mixer_open_ && mixer_bounds().contains(pos)) {
+      if (scrollbar_track().contains(pos) && max_mixer_scroll() > 0.f) {
+        dragging_scroll_ = true;
+        set_scroll_from_x(pos.x);
+        return ControlAction::None;
+      }
       for (auto& slider : sliders_) {
         if (hit_rect(slider).contains(pos)) {
           dragging_ = slider.id;
@@ -119,6 +156,14 @@ public:
   }
 
   bool handle_mouse_drag(sf::Vector2f pos) {
+    if (dragging_splitter_) {
+      set_mixer_width_from_x(pos.x);
+      return true;
+    }
+    if (dragging_scroll_) {
+      set_scroll_from_x(pos.x);
+      return true;
+    }
     if (!dragging_) {
       return false;
     }
@@ -130,7 +175,19 @@ public:
     return false;
   }
 
-  void handle_mouse_release() { dragging_.reset(); }
+  void handle_mouse_release() {
+    dragging_.reset();
+    dragging_scroll_ = false;
+    dragging_splitter_ = false;
+  }
+
+  void handle_scroll(float delta) {
+    if (!mixer_open_ || max_mixer_scroll() <= 0.f) {
+      return;
+    }
+    mixer_scroll_x_ =
+        std::clamp(mixer_scroll_x_ - delta * 40.f, 0.f, max_mixer_scroll());
+  }
 
   bool take_instrument_edit(instruments::Instrument& out) {
     if (!instrument_dirty_) {
@@ -158,6 +215,7 @@ public:
     }
 
     if (mixer_open_) {
+      draw_splitter(target);
       draw_mixer(target);
     }
 
@@ -185,17 +243,82 @@ private:
 
   struct Slider {
     SliderId id = SliderId::Attack;
-    sf::FloatRect track;
+    float content_x = 0.f;
     float value = 0.f;
     float min = 0.f;
     float max = 1.f;
     const char* label = "";
   };
 
-  static sf::FloatRect hit_rect(const Slider& slider) {
+  sf::FloatRect slider_track(const Slider& slider) const {
+    const auto panel = mixer_bounds();
+    return {{panel.position.x + slider.content_x - mixer_scroll_x_, slider_top_},
+            {track_w_, track_h_}};
+  }
+
+  sf::FloatRect hit_rect(const Slider& slider) const {
     constexpr float pad = 10.f;
-    return {{slider.track.position.x - pad, slider.track.position.y - 4.f},
-            {slider.track.size.x + 2.f * pad, slider.track.size.y + 8.f}};
+    const auto track = slider_track(slider);
+    return {{track.position.x - pad, track.position.y - 4.f},
+            {track.size.x + 2.f * pad, track.size.y + 8.f}};
+  }
+
+  float max_mixer_scroll() const {
+    return std::max(0.f, mixer_content_w_ - mixer_w_);
+  }
+
+  void clamp_mixer_width() {
+    const float max_w =
+        std::max(min_mixer_w, window_size_.x - min_piano_w - splitter_w);
+    mixer_w_ = std::clamp(mixer_w_, min_mixer_w, max_w);
+  }
+
+  void set_mixer_width_from_x(float x) {
+    const float previous = mixer_w_;
+    mixer_w_ = window_size_.x - x - splitter_w * 0.5f;
+    clamp_mixer_width();
+    if (std::abs(mixer_w_ - previous) > 0.5f) {
+      layout_changed_ = true;
+      rebuild();
+    }
+  }
+
+  sf::FloatRect scrollbar_track() const {
+    const auto panel = mixer_bounds();
+    return {{panel.position.x + 8.f, panel.position.y + panel.size.y - scrollbar_h - 4.f},
+            {std::max(0.f, panel.size.x - 16.f), scrollbar_h}};
+  }
+
+  sf::FloatRect scrollbar_thumb() const {
+    const auto track = scrollbar_track();
+    const float max_scroll = max_mixer_scroll();
+    if (max_scroll <= 0.f || track.size.x <= 0.f) {
+      return {};
+    }
+    const float ratio = mixer_w_ / std::max(mixer_content_w_, 1.f);
+    const float thumb_w = std::clamp(track.size.x * ratio, 24.f, track.size.x);
+    const float travel = track.size.x - thumb_w;
+    const float x = track.position.x + (mixer_scroll_x_ / max_scroll) * travel;
+    return {{x, track.position.y}, {thumb_w, track.size.y}};
+  }
+
+  void set_scroll_from_x(float x) {
+    const auto track = scrollbar_track();
+    const auto thumb = scrollbar_thumb();
+    const float travel = std::max(0.f, track.size.x - thumb.size.x);
+    if (travel <= 0.f) {
+      mixer_scroll_x_ = 0.f;
+      return;
+    }
+    const float t =
+        std::clamp((x - track.position.x - thumb.size.x * 0.5f) / travel, 0.f, 1.f);
+    mixer_scroll_x_ = t * max_mixer_scroll();
+  }
+
+  sf::FloatRect mixer_clip_bounds() const {
+    const auto panel = mixer_bounds();
+    return {{panel.position.x, panel.position.y},
+            {panel.size.x, std::max(0.f, panel.size.y - scrollbar_h - 8.f)}};
   }
 
   Slider* find_slider(SliderId id) {
@@ -338,16 +461,20 @@ private:
 
     if (!mixer_open_) {
       dragging_.reset();
+      dragging_scroll_ = false;
       return;
     }
 
     const auto& instrument =
         instruments_[static_cast<std::size_t>(instrument_index_)];
     const auto panel = mixer_bounds();
-    const float left = panel.position.x + 28.f;
-    const float top = panel.position.y + 120.f;
-    const float track_h = std::max(80.f, panel.size.y - 180.f);
-    const float gap = 52.f;
+    constexpr float gap = 48.f;
+    constexpr float pad_left = 20.f;
+    track_w_ = 18.f;
+    slider_top_ = panel.position.y + 120.f;
+    track_h_ = std::max(80.f, panel.size.y - 180.f - scrollbar_h);
+    mixer_content_w_ = pad_left + 4.f * gap + track_w_ + 28.f;
+    mixer_scroll_x_ = std::clamp(mixer_scroll_x_, 0.f, max_mixer_scroll());
 
     auto add_slider = [&](SliderId id, const char* label, float value, float min,
                           float max, int column) {
@@ -357,7 +484,7 @@ private:
       slider.value = value;
       slider.min = min;
       slider.max = max;
-      slider.track = {{left + column * gap, top}, {18.f, track_h}};
+      slider.content_x = pad_left + static_cast<float>(column) * gap;
       sliders_.push_back(slider);
     };
 
@@ -378,9 +505,9 @@ private:
   }
 
   void set_slider_from_y(Slider& slider, float y) {
+    const auto track = slider_track(slider);
     const float t = std::clamp(
-        (slider.track.position.y + slider.track.size.y - y) / slider.track.size.y,
-        0.f, 1.f);
+        (track.position.y + track.size.y - y) / track.size.y, 0.f, 1.f);
     slider.value = slider.min + t * (slider.max - slider.min);
 
     auto& instrument = instruments_[static_cast<std::size_t>(instrument_index_)];
@@ -639,6 +766,25 @@ private:
     target.draw(text);
   }
 
+  void draw_splitter(sf::RenderTarget& target) const {
+    const auto split = splitter_bounds();
+    sf::RectangleShape bar(split.size);
+    bar.setPosition(split.position);
+    bar.setFillColor(dragging_splitter_ ? sf::Color(120, 120, 150)
+                                        : sf::Color(50, 50, 62));
+    target.draw(bar);
+
+    const float mid_x = split.position.x + split.size.x * 0.5f;
+    const float mid_y = split.position.y + split.size.y * 0.5f;
+    for (int i = -1; i <= 1; ++i) {
+      sf::CircleShape grip(1.6f);
+      grip.setOrigin({1.6f, 1.6f});
+      grip.setPosition({mid_x, mid_y + static_cast<float>(i) * 8.f});
+      grip.setFillColor(sf::Color(170, 170, 190));
+      target.draw(grip);
+    }
+  }
+
   void draw_mixer(sf::RenderTarget& target) const {
     const auto panel = mixer_bounds();
     sf::RectangleShape background(panel.size);
@@ -664,9 +810,22 @@ private:
 
     draw_envelope_preview(target, panel);
 
+    const auto clip = mixer_clip_bounds();
+    const auto previous_view = target.getView();
+    const auto target_size = sf::Vector2f(target.getSize());
+    if (target_size.x > 0.f && target_size.y > 0.f && clip.size.x > 0.f &&
+        clip.size.y > 0.f) {
+      sf::View view(clip);
+      view.setViewport(
+          {{clip.position.x / target_size.x, clip.position.y / target_size.y},
+           {clip.size.x / target_size.x, clip.size.y / target_size.y}});
+      target.setView(view);
+    }
+
     for (const auto& slider : sliders_) {
-      sf::RectangleShape track(slider.track.size);
-      track.setPosition(slider.track.position);
+      const auto track_rect = slider_track(slider);
+      sf::RectangleShape track(track_rect.size);
+      track.setPosition(track_rect.position);
       track.setFillColor(sf::Color(35, 35, 45));
       track.setOutlineThickness(1.f);
       track.setOutlineColor(sf::Color(70, 70, 90));
@@ -674,17 +833,17 @@ private:
 
       const float t =
           (slider.value - slider.min) / std::max(0.0001f, slider.max - slider.min);
-      const float fill_h = slider.track.size.y * t;
-      sf::RectangleShape fill{{slider.track.size.x, fill_h}};
-      fill.setPosition({slider.track.position.x,
-                        slider.track.position.y + slider.track.size.y - fill_h});
+      const float fill_h = track_rect.size.y * t;
+      sf::RectangleShape fill{{track_rect.size.x, fill_h}};
+      fill.setPosition({track_rect.position.x,
+                        track_rect.position.y + track_rect.size.y - fill_h});
       fill.setFillColor(sf::Color(255, 140, 60));
       target.draw(fill);
 
       sf::CircleShape knob(7.f);
       knob.setOrigin({7.f, 7.f});
-      knob.setPosition({slider.track.position.x + slider.track.size.x * 0.5f,
-                        slider.track.position.y + slider.track.size.y - fill_h});
+      knob.setPosition({track_rect.position.x + track_rect.size.x * 0.5f,
+                        track_rect.position.y + track_rect.size.y - fill_h});
       knob.setFillColor(sf::Color(255, 200, 140));
       knob.setOutlineThickness(1.f);
       knob.setOutlineColor(sf::Color(255, 160, 80));
@@ -693,9 +852,8 @@ private:
       if (font_ != nullptr) {
         sf::Text label(*font_, slider.label, 14);
         label.setFillColor(sf::Color(220, 220, 230));
-        label.setPosition(
-            {slider.track.position.x + 3.f,
-             slider.track.position.y + slider.track.size.y + 8.f});
+        label.setPosition({track_rect.position.x + 3.f,
+                           track_rect.position.y + track_rect.size.y + 8.f});
         target.draw(label);
 
         char value[16];
@@ -703,9 +861,25 @@ private:
         sf::Text value_text(*font_, value, 11);
         value_text.setFillColor(sf::Color(180, 180, 190));
         value_text.setPosition(
-            {slider.track.position.x - 2.f, slider.track.position.y - 18.f});
+            {track_rect.position.x - 2.f, track_rect.position.y - 18.f});
         target.draw(value_text);
       }
+    }
+
+    target.setView(previous_view);
+
+    if (max_mixer_scroll() > 0.f) {
+      const auto track = scrollbar_track();
+      sf::RectangleShape bar(track.size);
+      bar.setPosition(track.position);
+      bar.setFillColor(sf::Color(30, 30, 38));
+      target.draw(bar);
+
+      const auto thumb = scrollbar_thumb();
+      sf::RectangleShape knob(thumb.size);
+      knob.setPosition(thumb.position);
+      knob.setFillColor(sf::Color(90, 90, 110));
+      target.draw(knob);
     }
   }
 
@@ -805,9 +979,18 @@ private:
   bool menu_open_ = false;
   bool help_open_ = false;
   bool instrument_dirty_ = false;
+  bool layout_changed_ = false;
   std::vector<Button> buttons_;
   std::vector<Slider> sliders_;
   std::optional<SliderId> dragging_;
+  bool dragging_scroll_ = false;
+  bool dragging_splitter_ = false;
+  float mixer_w_ = 240.f;
+  float mixer_scroll_x_ = 0.f;
+  float mixer_content_w_ = 240.f;
+  float slider_top_ = 0.f;
+  float track_h_ = 80.f;
+  float track_w_ = 18.f;
 };
 
 }  // namespace notecraft::gui

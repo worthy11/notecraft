@@ -10,6 +10,8 @@ module;
 #include <string_view>
 #include <utility>
 
+#include "file_dialog.hpp"
+
 module notecraft.gui;
 
 import :control_panel;
@@ -38,62 +40,46 @@ bool load_ui_font(sf::Font& font) {
   return false;
 }
 
-// FL Studio-style typing keyboard: Z = C (base), Q = C (+1 octave).
+void apply_window_icon(sf::RenderWindow& window) {
+  constexpr std::array paths{"assets/icon.png", "icon.png"};
+  sf::Image icon;
+  for (const char* path : paths) {
+    if (icon.loadFromFile(path)) {
+      window.setIcon(icon.getSize(), icon.getPixelsPtr());
+      return;
+    }
+  }
+}
+
 std::optional<int> fl_key_offset(sf::Keyboard::Key key) {
   using K = sf::Keyboard::Key;
   switch (key) {
-    case K::Z:
-      return 0;
-    case K::S:
-      return 1;
-    case K::X:
-      return 2;
-    case K::D:
-      return 3;
-    case K::C:
-      return 4;
-    case K::V:
-      return 5;
-    case K::G:
-      return 6;
-    case K::B:
-      return 7;
-    case K::H:
-      return 8;
-    case K::N:
-      return 9;
-    case K::J:
-      return 10;
-    case K::M:
-      return 11;
-    case K::Q:
-      return 12;
-    case K::Num2:
-      return 13;
-    case K::W:
-      return 14;
-    case K::Num3:
-      return 15;
-    case K::E:
-      return 16;
-    case K::R:
-      return 17;
-    case K::Num5:
-      return 18;
-    case K::T:
-      return 19;
-    case K::Num6:
-      return 20;
-    case K::Y:
-      return 21;
-    case K::Num7:
-      return 22;
-    case K::U:
-      return 23;
-    case K::I:
-      return 24;
-    default:
-      return std::nullopt;
+    case K::Z: return 0;
+    case K::S: return 1;
+    case K::X: return 2;
+    case K::D: return 3;
+    case K::C: return 4;
+    case K::V: return 5;
+    case K::G: return 6;
+    case K::B: return 7;
+    case K::H: return 8;
+    case K::N: return 9;
+    case K::J: return 10;
+    case K::M: return 11;
+    case K::Q: return 12;
+    case K::Num2: return 13;
+    case K::W: return 14;
+    case K::Num3: return 15;
+    case K::E: return 16;
+    case K::R: return 17;
+    case K::Num5: return 18;
+    case K::T: return 19;
+    case K::Num6: return 20;
+    case K::Y: return 21;
+    case K::Num7: return 22;
+    case K::U: return 23;
+    case K::I: return 24;
+    default: return std::nullopt;
   }
 }
 
@@ -122,7 +108,7 @@ struct MainWindow::Impl {
   std::filesystem::path midi_path = "notecraft_export.mid";
   std::optional<int> mouse_preview_pitch;
   std::set<int> keyboard_pitches;
-  int typing_base_c = 60;  // Z = C5 (FL-style)
+  int typing_base_c = 60;
 
   explicit Impl(music::Sequence seq)
       : sequence(std::move(seq)), piano_roll(sequence) {
@@ -268,7 +254,6 @@ struct MainWindow::Impl {
         show_error(midi::describe(loaded.error()));
         return false;
       }
-      // Import into the active track so Piano/Bass/Synth stay separate.
       music::Sequence imported;
       imported.tempo().set_bpm(loaded->tempo().bpm());
       for (const auto& entry : loaded->entries()) {
@@ -276,7 +261,6 @@ struct MainWindow::Impl {
         note.track = instrument_index;
         imported.add(note);
       }
-      // Replace only notes on the active track; keep other tracks.
       music::Sequence merged;
       merged.tempo().set_bpm(sequence.tempo().bpm());
       for (const auto& entry : sequence.entries()) {
@@ -308,24 +292,64 @@ struct MainWindow::Impl {
     return true;
   }
 
+  void* native_owner() {
+    return static_cast<void*>(window.getNativeHandle());
+  }
+
   void save_project() {
-    if (const auto saved = project::save(current_project(), project_path); !saved) {
+    const auto path = pick_save_file(
+        L"NoteCraft project (*.json)|*.json|All files (*.*)|*.*|",
+        L"Save NoteCraft project", project_path, L"json", native_owner());
+    if (!path) {
+      return;
+    }
+    if (const auto saved = project::save(current_project(), *path); !saved) {
       show_error(project::describe(saved.error()));
       return;
     }
+    project_path = *path;
     show_status("Saved " + project_path.filename().string());
   }
 
   void export_midi() {
-    if (const auto saved = midi::save(sequence, midi_path); !saved) {
+    const auto path =
+        pick_save_file(L"MIDI file (*.mid)|*.mid|All files (*.*)|*.*|",
+                       L"Export MIDI", midi_path, L"mid", native_owner());
+    if (!path) {
+      return;
+    }
+    if (const auto saved = midi::save(sequence, *path); !saved) {
       show_error(midi::describe(saved.error()));
       return;
     }
+    midi_path = *path;
     show_status("Exported " + midi_path.filename().string());
   }
 
+  void open_project_dialog() {
+    const auto path = pick_open_file(
+        L"NoteCraft project (*.json)|*.json|All files (*.*)|*.*|",
+        L"Open NoteCraft project", project_path, native_owner());
+    if (!path) {
+      return;
+    }
+    open_file(*path);
+  }
+
+  void import_midi_dialog() {
+    const auto path = pick_open_file(
+        L"MIDI file (*.mid;*.midi)|*.mid;*.midi|All files (*.*)|*.*|",
+        L"Import MIDI", midi_path, native_owner());
+    if (!path) {
+      return;
+    }
+    open_file(*path);
+  }
+
   void update_cursor(sf::Vector2f pos) {
-    const auto wanted = piano_roll.cursor_at(pos);
+    const auto wanted = control_panel.over_splitter(pos)
+                            ? PianoCursor::SizeHorizontal
+                            : piano_roll.cursor_at(pos);
     if (wanted == current_cursor) {
       return;
     }
@@ -392,7 +416,7 @@ struct MainWindow::Impl {
         break;
       case ControlAction::OpenProject:
         menu_open = false;
-        open_file(project_path);
+        open_project_dialog();
         break;
       case ControlAction::ExportMidi:
         menu_open = false;
@@ -400,7 +424,7 @@ struct MainWindow::Impl {
         break;
       case ControlAction::ImportMidi:
         menu_open = false;
-        open_file(midi_path);
+        import_midi_dialog();
         break;
       case ControlAction::None:
         break;
@@ -409,13 +433,12 @@ struct MainWindow::Impl {
   }
 };
 
-MainWindow::MainWindow(music::Sequence sequence,
-                       std::string title,
-                       unsigned width,
-                       unsigned height)
+MainWindow::MainWindow(music::Sequence sequence, std::string title,
+                       unsigned width, unsigned height)
     : impl_(std::make_unique<Impl>(std::move(sequence))) {
   impl_->title = title;
   impl_->window.create(sf::VideoMode({width, height}), std::move(title));
+  apply_window_icon(impl_->window);
   impl_->layout();
 }
 
@@ -451,9 +474,12 @@ void MainWindow::run() {
         } else if (pressed->button == sf::Mouse::Button::Left) {
           const auto action = impl_->control_panel.handle_mouse_press(pos);
           if (action != ControlAction::None ||
-              impl_->control_panel.mixer_bounds().contains(pos) ||
+              impl_->control_panel.hits_side_panel(pos) ||
               impl_->control_panel.toolbar_bounds().contains(pos)) {
             impl_->apply(action);
+            if (impl_->control_panel.take_layout_changed()) {
+              impl_->layout();
+            }
             impl_->sync_instrument_from_panel();
             impl_->refresh_controls();
           } else {
@@ -461,7 +487,7 @@ void MainWindow::run() {
             impl_->sync_mouse_preview();
           }
         } else if (!impl_->control_panel.toolbar_bounds().contains(pos) &&
-                   !impl_->control_panel.mixer_bounds().contains(pos)) {
+                   !impl_->control_panel.hits_side_panel(pos)) {
           impl_->piano_roll.handle_mouse_press(pos, pressed->button);
           impl_->sync_mouse_preview();
         }
@@ -477,6 +503,9 @@ void MainWindow::run() {
       } else if (const auto* moved = event->getIf<sf::Event::MouseMoved>()) {
         const auto pos = sf::Vector2f(moved->position);
         if (impl_->control_panel.handle_mouse_drag(pos)) {
+          if (impl_->control_panel.take_layout_changed()) {
+            impl_->layout();
+          }
           impl_->sync_instrument_from_panel();
           impl_->refresh_controls();
         } else {
@@ -494,8 +523,11 @@ void MainWindow::run() {
         impl_->handle_typing_key(key->code, false);
       } else if (const auto* wheel =
                      event->getIf<sf::Event::MouseWheelScrolled>()) {
-        if (impl_->control_panel.piano_bounds().contains(
-                sf::Vector2f(wheel->position))) {
+        const auto pos = sf::Vector2f(wheel->position);
+        if (impl_->control_panel.mixer_open() &&
+            impl_->control_panel.mixer_bounds().contains(pos)) {
+          impl_->control_panel.handle_scroll(wheel->delta);
+        } else if (impl_->control_panel.piano_bounds().contains(pos)) {
           const bool shift =
               sf::Keyboard::isKeyPressed(sf::Keyboard::Key::LShift) ||
               sf::Keyboard::isKeyPressed(sf::Keyboard::Key::RShift);

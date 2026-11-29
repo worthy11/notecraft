@@ -20,24 +20,18 @@ Instrument piano();
 Instrument bass();
 Instrument synth();
 
-std::vector<std::int16_t> render(const Instrument& instrument,
-                                 double frequency,
+std::vector<std::int16_t> render(const Instrument& instrument, double frequency,
                                  double hold_seconds,
                                  unsigned sample_rate = audio::default_sample_rate);
 
-std::vector<std::int16_t> render(const Instrument& instrument,
-                                 int pitch,
+std::vector<std::int16_t> render(const Instrument& instrument, int pitch,
                                  double hold_seconds,
                                  unsigned sample_rate = audio::default_sample_rate);
 
-bool play(audio::AudioEngine& engine,
-          const Instrument& instrument,
-          double frequency,
-          double hold_seconds);
+bool play(audio::AudioEngine& engine, const Instrument& instrument,
+          double frequency, double hold_seconds);
 
-bool play(audio::AudioEngine& engine,
-          const Instrument& instrument,
-          int pitch,
+bool play(audio::AudioEngine& engine, const Instrument& instrument, int pitch,
           double hold_seconds);
 
 }  // namespace notecraft::instruments

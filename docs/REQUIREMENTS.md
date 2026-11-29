@@ -1,39 +1,53 @@
-Kryteria zaliczenia projektowego (robocze)
+## Idea projektu
 
-Mamy 14 godzin projektowych, które kończą się projektem.
+NoteCraft to aplikacja desktopowa: piano roll, presety instrumentów, odtwarzanie, obsługa plików MIDI i zapis projektu.
 
-Na ocenę 3.0 trzeba spełnić kryteria analogiczne do tych z PP2 na ocenę 5.0 — z tą różnicą, że projekt musi być inny niż z PP2 lub przynajmniej znacząco rozszerzony. Przypomnienie kryteriów:
+**Wkład własny:**
 
-1. Projekt — własna, spójna realizacja z wkładem własnym
+- `src/audio/envelope.cpp` — obwiednia ADSR
+- moduł `notecraft.instruments` (`instruments.cppm`, `instrument.cpp`) — presety Piano / Bass / Synth i renderowanie tonu
+- moduł `notecraft.music` (`music.cppm`, `tempo.cpp`, `sequence.cpp`) — nuta, tempo (BPM), sekwencja nut
+- testy powyższych feature’ów: m.in. `tests/music_tests.cpp`, `tests/instruments_tests.cpp`, testy ADSR w `tests/audio_tests.cpp`
 
-   zaprezentowany nie później niż na ostatnich zajęciach projektowych
-   wykorzystuje zewnętrzną (niestandardową) bibliotekę dopasowaną do reszty projektu — nie może to być wyłącznie biblioteka do testowania (testy to osobny, dodatkowy punkt — patrz niżej)
-   program spójny, kompletny — wersja „alfa"
-   użytkownik musi wiedzieć, czym jest program, jak go uruchomić/użyć i jakie ma zależności:
-   plik README.md
-   informacja dostępna też w samej aplikacji (GUI: pomoc w interfejsie; aplikacja konsolowa: -h/--help)
-   kod w repozytorium, najlepiej publicznym
-   można korzystać z AI bez żadnych konsekwencji — ale trzeba się do tego przyznać (przykład jak to zrobili w popularnej bibliotece)
+**AI wykorzystano przy**:
 
-2. Wymagania dodatkowe (podnoszą ocenę)
+- syntezatorze
+- oscylatorze
+- audio engine
+- GUI
+- obsłudze MIDI
+- modułach `playback` i `project`
 
-   testy co najmniej jednego typu, dla co najmniej jednej funkcjonalności, z użyciem biblioteki do testowania — +0,5 stopnia
-   użycie biblioteki boost, w sposób nienakładający się z biblioteką z punktu 1 (czyli nie może to być ten sam fragment kodu, który już policzyliście wyżej) — +0,5 stopnia
-   wykorzystanie zagadnień zaawansowanego C++ omawianych na zajęciach — do 4 dowolnie wybranych zagadnień — do +1 stopnia
+## Zewnętrzna biblioteka
 
-3. Kryteria jakościowe
+Projekt używa **SFML** (okno, GUI, wyjście audio). Zależność jest w `vcpkg.json` / CMake i opisana w `README.md`.
 
-   więcej niż 1 plik z własnym kodem
-   warto się przyłożyć — inspiracją może być mój wpis, chociaż lepsze są oficjalne wytyczne C++.
+## Pomoc w aplikacji
 
-Projekt może realizować więcej niż jedna osoba, ale wtedy wymagany jest jawny podział pracy, a sam projekt musi być odpowiednio większy i staranniej wykonany. Przed zawiązaniem zespołu należy uzyskać zgodę prowadzącego.
-Checkpointy obowiązkowe / kamienie milowe (7 spotkań w sumie)
+W GUI znajduje się sekcja **Menu → Help**, czyli panel z instrukcją obsługi piano rolla, klawiatury i plików.
 
-    Zajęcia I: organizacyjne + pytania (obecność obowiązkowa)
-    Zajęcia w okolicy połowy semestru: przedstawienie pomysłu — co chcecie zrobić (opis można przesłać wcześniej) [brak spełnienia checkpointu skutkuje oceną -0,5 stopnia].
-    Zajęcia IV: wersja programu na min. 3.0 (można przesłać link do repozytorium z README.md) [brak spełnienia checkpointu skutkuje oceną -0,5 stopnia].
-    Zajęcia V–VII: prezentacje finalnych projektów, do 9 minut, zdalnie
-        (30 osób × 9 min = 270 min ÷ 3 zajęcia ≈ 90 min na zajęcia)
-    Pozostałe terminy: dostępność online w ramach konsultacji
+## Kod w repozytorium
 
-Spóźniona prezentacja: jeśli z powodu nieobecności nie zaprezentujesz projektu do ostatnich zajęć projektowych włącznie, musisz umówić się na prezentację przed sesją egzaminacyjną. Warunkiem takiej prezentacji jest zapewnienie obecności co najmniej dwóch osób z roku, które wezmą w niej udział jako świadkowie.
+Kod jest w publicznym repozytorium GitHub: [https://github.com/worthy11/notecraft](https://github.com/worthy11/notecraft).
+
+## Testy
+
+Testy jednostkowe i integracyjne z wykorzystaniem **Catch2**. Obejmują m.in. moduł music, envelope i instrumenty, playback, MIDI, project oraz pipeline integracyjny.
+
+## Biblioteka Boost
+
+**Boost.JSON** służy do serializacji projektu (`src/project/`).
+
+## Zagadnienia z zajęć
+
+W projekcie wykorzystano zagadnienia takie jak:
+
+1. **Moduły**: projekt podzielony jest na moduły, np. instrumenty (`instruments.cppm`) i model muzyczny (`music.cppm`).
+2. `std::expected` : zamiast wyjątków przy I/O zwracany jest wynik albo błąd, np.:
+   - `midi::load` / `midi::decode`: `std::expected<music::Sequence, Error>` (`midi.cppm`, `midi_reader.cpp`)
+   - `project::load` / `project::from_json`: `std::expected<Project, Error>` (`project.cppm`, `project.cpp`)
+   - w GUI: `if (!loaded) show_error(midi::describe(loaded.error()));` (`main_window.cpp`)
+3. **Ranges**: algorytmy wykorzystujące zakresy zamiast iteratorów:
+   - `std::ranges::sort` / `find_if` / `copy_if` na sekwencji nut (`sequence.cpp`)
+   - `std::ranges::stable_sort` zdarzeń NoteOn/NoteOff (`sequencer.cpp`, `midi_writer.cpp`)
+   - `std::ranges::min_element` / `count_if` przy wyborze głosu w syntezatorze (`synth.cpp`)

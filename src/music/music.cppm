@@ -30,7 +30,7 @@ struct Note {
   int pitch = 60;
   Tick duration = ticks_per_beat;
   int velocity = 100;
-  int track = 0;  // 0=Piano, 1=Bass, 2=Synth
+  int track = 0;
 
   constexpr Tick end() const { return start + duration; }
 

@@ -66,12 +66,9 @@ float Oscillator::next_sample(double sample_rate) {
   return sample;
 }
 
-std::vector<std::int16_t> render_tone(double frequency,
-                                      double hold_seconds,
-                                      unsigned sample_rate,
-                                      Waveform waveform,
-                                      const Adsr& adsr,
-                                      float amplitude) {
+std::vector<std::int16_t> render_tone(double frequency, double hold_seconds,
+                                      unsigned sample_rate, Waveform waveform,
+                                      const Adsr& adsr, float amplitude) {
   std::vector<std::int16_t> samples;
   if (!std::isfinite(frequency) || frequency <= 0.0 ||
       !std::isfinite(hold_seconds) || hold_seconds <= 0.0 ||

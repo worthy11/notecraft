@@ -103,12 +103,10 @@ bool read_track(std::span<const std::uint8_t> track,
     const Pending pending = it->second.front();
     it->second.pop_front();
     const auto start = scale(pending.start);
-    sequence.add(music::Note{
-        .start = start,
-        .pitch = pitch,
-        .duration = std::max<music::Tick>(1, scale(end) - start),
-        .velocity = pending.velocity,
-    });
+    sequence.add(music::Note{.start = start,
+                             .pitch = pitch,
+                             .duration = std::max<music::Tick>(1, scale(end) - start),
+                             .velocity = pending.velocity});
   };
 
   while (reader.ok && reader.pos < track.size()) {

@@ -53,20 +53,15 @@ bool AudioEngine::play_samples(const std::vector<std::int16_t>& samples) {
   return true;
 }
 
-bool AudioEngine::play_tone(double frequency,
-                            double hold_seconds,
-                            Waveform waveform,
-                            const Adsr& adsr,
+bool AudioEngine::play_tone(double frequency, double hold_seconds,
+                            Waveform waveform, const Adsr& adsr,
                             float amplitude) {
   return play_samples(render_tone(frequency, hold_seconds, impl_->sample_rate,
                                   waveform, adsr, amplitude));
 }
 
-bool AudioEngine::play_tone(int pitch,
-                            double hold_seconds,
-                            Waveform waveform,
-                            const Adsr& adsr,
-                            float amplitude) {
+bool AudioEngine::play_tone(int pitch, double hold_seconds, Waveform waveform,
+                            const Adsr& adsr, float amplitude) {
   return play_tone(pitch_to_frequency(pitch), hold_seconds, waveform, adsr, amplitude);
 }
 
